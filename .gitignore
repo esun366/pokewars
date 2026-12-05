@@ -11,3 +11,16 @@ data/
 *.zip
 .env
 .env.*
+
+# downloaded pokeapi csvs and sprites
+ext/
+
+# generated images (debug grids, mapping checks)
+v2/*.png
+
+# hillclimb runtime: run records, fetched climbers, logs
+v2/hc/runs/
+v2/hc/climbers/
+
+# personal agent folder
+.eric/
