@@ -1,38 +1,35 @@
 # Pokéwars
 
-Predict a battle score between 0 and 10 from two noisy, 32 × 32 grayscale Pokémon images. This project uses the labeled images to learn anonymous identities, then estimates matchup scores from observed training battles.
+Predicts battle scores for CS 3780/5780 Pokéwars in two parts: a CNN names the anonymous
+identity in each image, and a matchup model predicts the score for every pair of identities.
+Run everything from the repo root, with the course data cloned into `data/` and the PokeAPI
+CSVs and sprites in `ext/`. `run.sh` runs a script with torch on NixOS; elsewhere, install
+`requirements.txt` and use plain `python`.
 
-## Run the baseline
+## Findings that shape the design
 
-The original run used Python 3.13 on Apple silicon. From the repository root, create an environment and download the [course dataset](https://github.com/XTRose29/CS3780-5780-Fa26-Pokewars).
+- Every labeled row has `pokemon_id1 < pokemon_id2`, and no pair repeats, so test pairs are new
+  pairs that also satisfy `id1 < id2`.
+- Every score is exactly `10 * wins / 2048`: the win rate of simulated battles.
+- A per-id strength model is useless (RMSE 3.6). An antisymmetric bilinear logit fit with
+  binary cross-entropy on `score / 10` gets RMSE 0.80 with true identities.
+- 1,025 identities are the real Pokemon species, so real types and stats can be used once ids
+  are mapped to Pokedex numbers (allowed per the course Ed answer, if described in the form).
 
-```sh
-python3.13 -m venv .venv
-source .venv/bin/activate
-python -m pip install -r requirements.txt
-mkdir -p data
-curl -fL https://codeload.github.com/XTRose29/CS3780-5780-Fa26-Pokewars/zip/refs/heads/main -o data/course-data.zip
-python train_cnn.py --device mps --epochs 8
-```
-
-Use `--device cpu` for CPU training. The script builds a local image cache, validates on 8,000 held-out battles, saves the trained weights to `cnn.pt`, and writes 80,000 predictions to `submission_cnn.csv`. To prevent images shared between battles from leaking into validation, it excludes every training matchup containing either image from a held-out battle.
-
-## Run the stronger model
-
-The following commands reproduce the Apple GPU pipeline. The recognizer averages predictions across several views of each image. The matchup model shares information between identities with similar battle histories and learns from high-confidence identities inferred for training battles with missing labels.
+## Steps
 
 ```sh
-python vision.py --device mps --epochs 45 --predict
-python inference_views.py
-for split in val full; do
-  args=()
-  if [ "$split" = full ]; then args=(--full); fi
-  python matchups.py "${args[@]}" --ranks 12
-  python battle_graph.py "${args[@]}" --ranks 24 --penalties .12
-  python hidden_labels.py "${args[@]}"
-  python battle_graph.py "${args[@]}" --pseudo --ranks 64 --penalties .06
-  python predict_battles.py "${args[@]}"
-done
+./run.sh src/prep.py                        # cache every image into cache.npz
+./run.sh src/make_split.py                  # local test: 8,000 labeled rows, images held out
+./run.sh src/classify.py 30 0 split.npz     # identity CNN -> probs_s0_split.npz
+./run.sh src/matchup.py T_split.npy --val --split split.npz --seeds 1
+./run.sh src/pipeline.py evaluate probs_s0_split.npz T_split.npy   # local test RMSE
+./run.sh src/synth.py 20000                 # map anonymous ids to dex numbers -> mapping.npz
+./run.sh src/fit_real.py                    # how much real types and stats explain
 ```
 
-Run the loop in Bash or Zsh. The first pass reports validation RMSE and its equivalent competition score. The second fits the matchup model on the full set of training battles and writes `submission_shape.csv`. Only a Kaggle submission produces a public leaderboard score.
+For the submission, train on everything (`classify.py 30 0 0`, `matchup.py T.npy`), then
+`pipeline.py pseudo` and `pipeline.py submit`.
+
+`hc/` holds a [hillclimb](https://github.com/rebase-energy/hillclimb) problem that searches
+for a better matchup model against hidden pairs.
