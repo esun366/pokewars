@@ -64,13 +64,36 @@ showdown, older games), template matching against artwork (hurt), prototype matc
 | 3-CNN ensemble | 71.4 | 69.71 |
 | 4-CNN ensemble | 71.8 | |
 | 7-CNN ensemble + moveset matchup | 74.3 | |
-| + cross-row pair reservation (`RESERVE=0.97`) | **77.6** | |
+| + cross-row pair reservation (`RESERVE=0.97`) | 77.6 | |
+| v4: + 2x-wide 80-epoch and synthetic-silhouette models | 78.3 | |
+| + round-4 and end-to-end models (ensemble saturates) | 78.4 | |
+| + deeper network (3 blocks per stage) on round-5 labels | 79.1 | |
+| + unlabeled-row pairs re-inferred with the current ensemble | 79.4 | |
+| v7: + big synthetic/round-4 model, soft reservation (`src/fable5_soft.py`) | **79.6** | |
 
 Cross-row pair reservation: each pair occurs once across train and test, so a pair one row claims
-with high confidence is forbidden to every other row (`reserve` in `src/pipeline.py`).
+with high confidence is forbidden to every other row (`reserve` in `src/pipeline.py`). Soft
+reservation instead multiplies each row's pair weight by the chance no other row owns the pair,
+iterated 3 rounds; it beats hard reservation by 0.3 on the same models (`src/soft_run.py`).
 
-## In progress
+## Pseudo labels
 
-- classifiers trained with rendered silhouettes of the three PokeAPI sources (`SYNTH=masks.npz`)
-- width 2.0, 80 epochs, round-3 pseudo labels
-- score-informed joint labels for unlabeled images (Codex suggestion: 97.9% vs 96.6%)
+- round 4 (`src/joint_labels.py`): an unlabeled training image's evidence is multiplied across every
+  battle it appears in, weighting candidate pairs by how well the matchup table fits the observed score
+- round 5: adds the exact count of 67 unlabeled training images per id, and labels test images from
+  their row's pair posterior instead of the image alone
+- round 6 (`soft_run.py labels`): test images from soft-reservation posteriors
+
+## Ideas that did not help (measured on held-out images)
+
+| Idea | Result |
+|---|---|
+| less augmentation (rotation 0 or 15, no flips) | rotation 15 to 30 with flips is best |
+| nearest-neighbour voting in embedding space | +0.08: a neighbour shares the true id only 94% of the time |
+| pose-searched matching against the 3 source masks | no gain: blob shape dominates the match |
+| fine-tune on clean images degraded to look noisy | +0.02 |
+| ConvNeXt-style net with our SGD recipe | did not learn (1% at epoch 5) |
+| 32 instead of 20 candidate ids per image | -0.05 |
+
+Errors concentrate on the noisiest images (99.5% on the cleanest tenth, about 90% on the noisiest),
+and same-recipe models share most of their errors (`fable_notes.md` in the working folder).

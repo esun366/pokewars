@@ -2,6 +2,7 @@
 # pseudo PROBS T OUT.npz      label unlabeled train rows -> pseudo pairs for matchup.py --pseudo
 # evaluate PROBS T_val       rmse on validation rows, ids guessed from images (matchup.py --val --holdfrom)
 # submit PROBS T OUT.csv [PSEUDO]   write the kaggle file
+# PROBS may be a comma list of npz:weight; SHARP=2 sharpens the averaged probs
 import sys, numpy as np, pandas as pd, torch
 sys.path.insert(0, "src")
 from predict import topk, pair_posterior, expected_score, dev
@@ -14,13 +15,13 @@ def seen_mask(extra=None):
     if extra is not None: s[extra[0], extra[1]] = True
     return s
 
-def run(P, r1, r2, T, seen, bs=4096, yobs=None, sigma=1.0):
+def run(P, r1, r2, T, seen, bs=4096, yobs=None, sigma=1.0, own=None):
     # yobs: observed scores; when given, each candidate pair is also weighted by how well T fits it
     v, i = topk(P)
     outs, maps, confs = [], [], []
     for st in range(0, len(r1), bs):
         a, b = r1[st:st + bs], r2[st:st + bs]
-        w, A, B = pair_posterior(v[a], i[a], v[b], i[b], seen)
+        w, A, B = pair_posterior(v[a], i[a], v[b], i[b], seen, own=None if own is None else torch.tensor(own[st:st + bs]))
         if yobs is not None:
             yo = torch.tensor(yobs[st:st + bs], device=dev)[:, None, None]
             w = w * torch.exp(-(T[A, B] - yo) ** 2 / (2 * sigma ** 2))
@@ -31,8 +32,26 @@ def run(P, r1, r2, T, seen, bs=4096, yobs=None, sigma=1.0):
         confs.append(flat.max(1).values.cpu())
     return torch.cat(outs).numpy(), torch.cat(maps).numpy(), torch.cat(confs).numpy()
 
+def load_probs(spec, sharp):
+    # spec: one npz, or a comma list of npz:weight to average; sharp raises probs to a power (2 was best locally)
+    P = 0
+    for part in spec.split(","):
+        f, w = (part.rsplit(":", 1) + ["1"])[:2] if ":" in part else (part, "1")
+        P = P + np.load(f)["P"].astype(np.float32) * float(w)
+    P = P ** sharp
+    return P / P.sum(1, keepdims=True)
+
+import os
+def reserve(P, rows1, rows2, T, seen, thr):
+    # every pair occurs once across train and test: a row's confident pair is forbidden to all other rows
+    _, mp, conf = run(P, rows1, rows2, T, seen)
+    own = np.where((conf >= thr)[:, None], mp, -1)
+    s = seen.clone(); k = conf >= thr; s[mp[k, 0], mp[k, 1]] = True
+    return s, own
+
 cmd, probs = sys.argv[1], sys.argv[2]
-P = np.load(probs)["P"]
+P = load_probs(probs, float(os.environ.get("SHARP", 1)))
+probs = probs.split(",")[0].rsplit(":", 1)[0]  # evaluate reads hold_img from the first file
 T = torch.tensor(np.load(sys.argv[3]), device=dev)
 
 if cmd == "pseudo":
@@ -43,7 +62,7 @@ if cmd == "pseudo":
     key = mp[:, 0] * 1026 + mp[:, 1]; _, inv, cnt = np.unique(key, return_inverse=True, return_counts=True)
     keep = (conf > 0.5) & (cnt[inv] == 1)
     print("kept", keep.sum(), "dropped as duplicate pairs", ((conf > 0.5) & (cnt[inv] > 1)).sum())
-    np.savez(sys.argv[4], a=mp[keep, 0], b=mp[keep, 1], y=y[u][keep], w=conf[keep].astype(np.float32))
+    np.savez(sys.argv[4], rows=np.where(u)[0][keep], a=mp[keep, 0], b=mp[keep, 1], y=y[u][keep], w=conf[keep].astype(np.float32))
 elif cmd == "evaluate":
     # val rows of the table fit, as indices into the labeled rows
     vr = np.load(sys.argv[3].replace(".npy", "_valrows.npy"))
@@ -60,7 +79,10 @@ elif cmd == "submit":
     extra = None
     if len(sys.argv) > 5:
         ps = np.load(sys.argv[5]); extra = (ps["a"], ps["b"])
-    pred, _, conf = run(P, c["te1"], c["te2"], T, seen_mask(extra))
+    seen = seen_mask(extra); own = None
+    if os.environ.get("RESERVE"):  # forbid each test row the pairs other test rows confidently claim
+        seen, own = reserve(P, c["te1"], c["te2"], T, seen, float(os.environ["RESERVE"]))
+    pred, _, conf = run(P, c["te1"], c["te2"], T, seen, own=own)
     sub = pd.read_csv("data/sample_submission.csv"); sub["result"] = np.clip(pred, 0, 10)
     assert len(sub) == 80000 and sub.result.between(0, 10).all()
     sub.to_csv(sys.argv[4], index=False)
