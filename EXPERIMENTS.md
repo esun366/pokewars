@@ -72,7 +72,17 @@ showdown, older games), template matching against artwork (hurt), prototype matc
 | v7: + big synthetic/round-4 model, soft reservation (`src/fable5_soft.py`) | 79.6 | |
 | v8: equal weights for every model (hand-tuned weights lost 0.3) | 79.8 | |
 | v9: + round-6 wide and deep 80-epoch models | 80.0 | |
-| v10: + fitted-renderer models and a local round-6 model | **80.15** | **78.70** |
+| v10: + fitted-renderer models and a local round-6 model | 80.15 | 78.70 |
+| v11: fresh ensemble, level-renderer pair (97.4% single model) + 7 local models, near16 views | **81.84** | |
+
+v11's two new pieces:
+- level renderer (`src/fable10_render.py`, `RENDER=lv`): real images come in difficulty levels where
+  rotation (to +-90), blur, contrast, shift, size and occlusion all get harder together; renders now
+  copy that, from all 2,785 official-artwork and HOME silhouettes including alternate forms
+  (`fable10_masks.npz`, equal render share per species). Single model 96.6% -> 97.4%
+- near16 test-time views (`tta_views(x, "near16")`): flips x {identity, +-10 deg, zoom 0.9, blur,
+  lower contrast, +-15 deg with zoom}; wider rotations hurt. +0.3 to +0.6 per model, +1.2 local
+  on a 7-model ensemble
 
 Cross-row pair reservation: each pair occurs once across train and test, so a pair one row claims
 with high confidence is forbidden to every other row (`reserve` in `src/pipeline.py`). Soft
