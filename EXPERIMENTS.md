@@ -69,7 +69,10 @@ showdown, older games), template matching against artwork (hurt), prototype matc
 | + round-4 and end-to-end models (ensemble saturates) | 78.4 | |
 | + deeper network (3 blocks per stage) on round-5 labels | 79.1 | |
 | + unlabeled-row pairs re-inferred with the current ensemble | 79.4 | |
-| v7: + big synthetic/round-4 model, soft reservation (`src/fable5_soft.py`) | **79.6** | |
+| v7: + big synthetic/round-4 model, soft reservation (`src/fable5_soft.py`) | 79.6 | |
+| v8: equal weights for every model (hand-tuned weights lost 0.3) | 79.8 | |
+| v9: + round-6 wide and deep 80-epoch models | 80.0 | |
+| v10: + fitted-renderer models and a local round-6 model | **80.15** | **78.70** |
 
 Cross-row pair reservation: each pair occurs once across train and test, so a pair one row claims
 with high confidence is forbidden to every other row (`reserve` in `src/pipeline.py`). Soft
