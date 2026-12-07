@@ -39,12 +39,9 @@ class Res(nn.Module):
     def __init__(self, cin: int, cout: int, stride: int):
         super().__init__()
         self.b = _conv_block(cin, cout, stride)
-        same = cin == cout and stride == 1
-        self.sc = (
-            nn.Identity()
-            if same
-            else nn.Sequential(nn.Conv2d(cin, cout, 1, stride, bias=False), nn.BatchNorm2d(cout))
-        )
+        self.sc = nn.Identity()
+        if cin != cout or stride != 1:
+            self.sc = nn.Sequential(nn.Conv2d(cin, cout, 1, stride, bias=False), nn.BatchNorm2d(cout))
 
     def forward(self, x):
         return F.gelu(self.b(x) + self.sc(x))
@@ -72,7 +69,7 @@ def _stage_widths(width: float) -> list[int]:
     return [int(w * width) for w in (64, 128, 256, 512)]
 
 
-def make_cnx(n_out: int, width: float = 1.0, drop: float = 0.2) -> nn.Sequential:
+def make_cnx(n_out: int, width: float, drop: float) -> nn.Sequential:
     """convnext: stride-1 stem keeps the full 32x32 detail; stages at 32, 16, 8, 4 px with
     (2, 2, 6, 2) blocks"""
     dims = _stage_widths(width)
@@ -85,7 +82,7 @@ def make_cnx(n_out: int, width: float = 1.0, drop: float = 0.2) -> nn.Sequential
     return nn.Sequential(*layers, *head, nn.Linear(dims[-1], n_out))
 
 
-def make_resnet(n_out: int, width: float = 1.0, drop: float = 0.2, depth: int = 2) -> nn.Sequential:
+def make_resnet(n_out: int, width: float, drop: float, depth: int) -> nn.Sequential:
     """resnet with `depth` residual blocks per stage (2 is resnet-18-like); stages at 32, 16, 8, 4 px"""
     dims = _stage_widths(width)
     layers, cin = [], dims[0]
