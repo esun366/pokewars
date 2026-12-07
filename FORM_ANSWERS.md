@@ -47,23 +47,23 @@ uploads the same file.
 
 **In your own words, describe the method you used (2~3 sentences)**:
 
-> We split the task into recognizing each Pokemon from its noisy silhouette and predicting the battle
-> score for the identified pair. For recognition we trained ResNet and ConvNeXt classifiers on the
-> labeled images, pseudo-labels for the unlabeled and test images, and synthetic silhouettes rendered
-> from PokeAPI's official artwork and HOME sprites (including alternate forms) with a renderer fitted to
-> the real images' difficulty levels; the final submission averages 5 model pairs (1 ResNet, 4 ConvNeXt)
-> from these 2 recipes. For scoring we trained a neural matchup model on PokeAPI base stats, types,
-> movesets and abilities, and combined the two through a probability-weighted pair posterior that
-> enforces the dataset's pairing rules (first id smaller, no pair repeated) across all rows.
+> We broke the problem into two steps: identify which Pokemon is in each image, then predict how that
+> pair would battle. For identification we trained ResNet and ConvNeXt classifiers on the labeled
+> images, pseudo-labels for the unlabeled and test images, and synthetic silhouettes cut from PokeAPI's
+> official artwork and HOME renders (including alternate forms) and degraded to match the real images'
+> difficulty levels; for the battle score we trained a neural matchup model on each Pokemon's PokeAPI
+> stats, types, moves and abilities. To combine the two, we average each battle's predicted score over
+> its likely Pokemon pairs, excluding pairs already seen in training and down-weighting pairs that
+> another battle probably contains, since no pair repeats in the data.
 
 **What AI and/or agent tools you used and how you used them?**:
 
-> We used Claude Code (Anthropic) as the main coding agent: it wrote and ran the training and
-> prediction pipeline, managed rented cloud GPUs, and ran experiments against a held-out validation
-> split. Claude sub-agents ran parallel research tasks (fitting the synthetic renderer to real images,
-> searching test-time augmentation, error analysis) and audited the final code. We used OpenAI Codex
-> for independent second opinions and code reviews, and the open-source tool hillclimb to search
-> matchup-model designs. Every result was checked on our own held-out split before use.
+> We used Claude Code (Anthropic) as our main coding agent to write and run the training and
+> prediction pipeline, manage experiments on rented GPUs, and run parallel sub-agents for focused work
+> such as fitting the synthetic renderer, searching test-time augmentation, and analyzing errors. We
+> used OpenAI Codex for independent second opinions and code reviews, and the open-source hillclimb
+> tool to search matchup-model designs. We directed the work and checked every result on our held-out
+> validation split before using it.
 
 **About how long you spent on the competition?**: [YOU] For reference: active work ran from Dec 5 to
 Dec 7, about 2.5 days with compute running almost continuously (about 100 rented GPU-hours).
