@@ -122,14 +122,18 @@ def pseudo_pairs_command(
 ) -> None:
     """Write the most likely pair (a, b, y, w) of every unlabeled training row, for the matchup fit.
 
-    Keeps rows above min_confidence whose pair no other kept row claims (a pair occurs once).
+    Keeps a row if its pair has confidence above min_confidence and no other unlabeled row, of any
+    confidence, has the same most likely pair (a pair occurs once, so any second claim makes both
+    doubtful). The shipped pairs were made this way.
     """
     c = load_cache(cache)
     res = reserve_rows(runs, table, c, False, ReservationSettings(sharp))
     unlabeled = np.where(c["id1"] < 0)[0]
     pair, conf = res.pair[len(c["te1"]) :], res.confidence[len(c["te1"]) :]
     _, inverse, counts = np.unique(pair[:, 0] * N_IDS + pair[:, 1], return_inverse=True, return_counts=True)
-    keep = (conf > min_confidence) & (counts[inverse] == 1)
+    confident = conf > min_confidence
+    claimed_once = counts[inverse] == 1  # counted over all unlabeled rows, not only confident ones
+    keep = confident & claimed_once
     log.info(f"unlabeled rows {len(unlabeled)}, kept {keep.sum()} pairs")
     np.savez(
         out, rows=unlabeled[keep], a=pair[keep, 0], b=pair[keep, 1], y=c["y"][unlabeled][keep], w=conf[keep]
