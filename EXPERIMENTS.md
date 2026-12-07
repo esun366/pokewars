@@ -83,7 +83,11 @@ showdown, older games), template matching against artwork (hurt), prototype matc
 | v14s: 3 level-renderer ResNet pairs + 1 ConvNeXt pair (8 models, 2 recipes) | **86.39** | **83.47** |
 | v16: 1 level-renderer ResNet pair + 1 ConvNeXt pair (4 models) | 86.26 | 83.41 |
 | v16f: the 2 full-data models of v16 only | | 83.02 |
-| v17: v16 + the width-2.0 ConvNeXt pair, refitted matchup table (6 models) | 87.02 | **84.24** |
+| v17: v16 + the width-2.0 ConvNeXt pair, refitted matchup table (6 models) | 87.02 | 84.24 |
+| v18: cleaned code, 1 ResNet pair + 4 ConvNeXt pairs (10 models), round-9 labels, refitted table | 86.59 | **84.82** |
+
+The round-9 labels cover the test images, so the local test (never pseudo-labeled) understates
+their gain; v18 was 0.43 below v17 locally but 0.58 above it on Kaggle.
 
 The split twins are worth keeping: each recipe's two runs (different seed, slightly different data)
 make partly different mistakes, and dropping them cost 0.39 on Kaggle.
@@ -122,6 +126,7 @@ than diversity. Then (both halves of the local test agree):
 | v14s | 86.39 | 83.47 | 2.92 |
 | v16 | 86.26 | 83.41 | 2.85 |
 | v17 | 87.02 | 84.24 | 2.78 |
+| v18 | 86.59 | 84.82 | 1.77 |
 
 The gap grows with every choice made on the same 8,000 local rows (sharpening, view set, member
 selection), because those choices fit the rows' noise. Decisions are now made on one half of the rows

@@ -4,11 +4,13 @@ Predicts battle scores for CS 3780/5780 Pokéwars. Each row holds two noisy 32x3
 anonymous Pokemon, and its score is the first one's win rate (0 to 10). The approach has three
 parts: classifiers name the anonymous identity in each image, a matchup model predicts the score
 of every pair of identities, and soft pair reservation combines both over all rows at once.
-Final submission: local 86.39, Kaggle 83.47 (EXPERIMENTS.md).
+Final submission: v18, 1 ResNet pair + 4 ConvNeXt pairs trained with this code, local 86.59,
+Kaggle 84.82 (MODELS.md, EXPERIMENTS.md). SUBMISSIONS.md logs every Kaggle submission, and
+KEY_INSIGHTS.md summarizes the method.
 
 This repo is a cleaned version of the code that produced the submissions. The original scripts
-are in git history (commit `f125a2a`, flat `src/`); the final models are being retrained with
-this code. "Changes from the original code" below lists every change of behaviour.
+are in git history (commit `f125a2a`, flat `src/`). "Changes from the original code" below lists
+every change of behaviour.
 
 ## Pipeline at a glance
 
@@ -73,7 +75,7 @@ or `./run.sh pokewars <step>` on NixOS, which needs nix with flakes and puts the
 wheels need on the loader path. `POKEWARS_DATA` and `POKEWARS_EXT` override the two folders.
 
 ```sh
-uv run pokewars run configs/final.toml     # train the 4 runs (hours each), local score, submission.csv
+uv run pokewars run configs/final.toml     # train the 10 runs (hours each), local score, submission.csv
 uv run pokewars --help                     # the single steps
 uv run pokewars train --help               # one step's arguments
 uv run pytest -q                           # tests
@@ -81,7 +83,8 @@ uv run pytest -q                           # tests
 
 Seeds are fixed, but training enables the cuDNN autotuner, so a rerun is close to, not bit-for-bit
 equal to, an earlier run. `train` never overwrites a run directory; its config.toml records the
-recipe, seed and pseudo labels the run used. `tests/golden.py` records and checks exact outputs
+recipe, seed and pseudo labels the run used. If `run` stops after training, finish with the
+evaluate and submit commands below. `tests/golden.py` records and checks exact outputs
 on CPU (a small training run per recipe, renders, views, a matchup fit, the submission), to
 prove a refactor changes nothing; its docstring lists the inputs it needs.
 
@@ -98,7 +101,7 @@ uv run pokewars labels artifacts/table_full.npy pseudo_labels_next.npz \
   runs/level_resnet/321-split runs/convnext/331-split runs/level_resnet/322-full runs/convnext/332-full
 uv run pokewars pseudo-pairs artifacts/table_split.npy pairs_split.npz \
   runs/level_resnet/321-split runs/convnext/331-split
-uv run pokewars matchup split artifacts/table_split.npy --pseudo-pairs pairs_split.npz
+uv run pokewars matchup split artifacts/table_split_next.npy --pseudo-pairs pairs_split.npz
 ```
 
 ## External data
@@ -115,8 +118,9 @@ uv run pokewars matchup split artifacts/table_split.npy --pseudo-pairs pairs_spl
 
 ## Artifacts
 
-`artifacts/` holds inputs that earlier models produced. Their producers no longer exist, so they
-cannot be regenerated bit for bit; the pipeline reads them by default.
+`artifacts/` holds inputs that earlier models produced; the pipeline reads them by default. Some
+cannot be regenerated bit for bit, as their producers no longer exist; split.npz is
+deterministic and `setup trust` reproduces trust.npz exactly.
 
 | File | What | Produced by |
 |---|---|---|
