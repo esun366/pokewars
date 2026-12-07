@@ -56,7 +56,10 @@ def download_forms(forms_dir: Path, urls: Path = FORM_URLS) -> None:
         path = forms_dir / name
         if not path.exists():
             path.parent.mkdir(parents=True, exist_ok=True)
-            urllib.request.urlretrieve(url, path)
+            partial = path.with_name(path.name + ".part")  # an interrupted download never looks complete
+            urllib.request.urlretrieve(url, partial)
+            Image.open(partial).verify()  # raises on a truncated or non-image file
+            partial.replace(path)
 
 
 def masks_command(
