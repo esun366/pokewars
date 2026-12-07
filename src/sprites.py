@@ -29,10 +29,12 @@ def load_masks(path="masks.npz"):
     z = np.load(path)
     return torch.tensor(z["mask"], device=dev).float()[:, None] / 255, torch.tensor(z["dex0"], device=dev)
 
-def render_silhouettes(masks, n, max_rot=np.pi / 4):
+def render_silhouettes(masks, n, max_rot=np.pi / 4, weights=None):
     # the organizers' listed recipe: mirroring, rotation, scaling, cropping, bounded occlusion,
     # background shading, blur, contrast changes, noise, 32x32 grayscale; returns images in [0, 1] and row indices
-    j = torch.randint(0, len(masks), (n,), device=dev); a = masks[j]
+    # weights: optional per-mask sampling weight (e.g. more renders of species the classifier gets wrong)
+    j = torch.randint(0, len(masks), (n,), device=dev) if weights is None else torch.multinomial(weights, n, replacement=True)
+    a = masks[j]
     ang = (torch.rand(n, device=dev) * 2 - 1) * max_rot
     sc = 1 / (0.65 + 0.5 * torch.rand(n, device=dev))
     flip = torch.where(torch.rand(n, device=dev) < 0.5, -1.0, 1.0)

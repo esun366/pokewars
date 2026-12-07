@@ -1,41 +1,16 @@
 # trains a dex classifier on synthetic noisy renders of real sprites, then maps anonymous ids to dex
 # numbers by scoring each id's labeled images and solving an assignment problem
 import sys, numpy as np, torch, torch.nn as nn, torch.nn.functional as F
-from PIL import Image
 from scipy.optimize import linear_sum_assignment
 sys.path.insert(0, "src")
 torch.backends.cudnn.benchmark = True
 dev = "cuda"; torch.manual_seed(0)
 STEPS = int(sys.argv[1]) if len(sys.argv) > 1 else 20000
 
-def load(path):
-    im = Image.open(path).convert("RGBA"); bb = im.getbbox(); im = im.crop(bb)
-    w, h = im.size; s = max(w, h); sq = Image.new("RGBA", (s, s)); sq.paste(im, ((s - w) // 2, (s - h) // 2))
-    a = np.array(sq.resize((64, 64), Image.LANCZOS)).astype(np.float32) / 255
-    gray = (a[..., :3] @ [0.299, 0.587, 0.114]); return np.stack([a[..., 3], gray]).astype(np.float32)
-src = torch.tensor(np.stack([load(f"ext/{d}/{i}.png") for d in ("art", "sprites") for i in range(1, 1026)])).to(dev)
-labels = torch.arange(2050, device=dev) % 1025
+from sprites import load_sources, render as _render
+src, labels = load_sources()
 print("loaded", src.shape, flush=True)
-
-def render(n):
-    j = torch.randint(0, 2050, (n,), device=dev); x = src[j]
-    ang = (torch.rand(n, device=dev) * 2 - 1) * np.pi / 3
-    sc = 1 / (0.65 + 0.5 * torch.rand(n, device=dev))
-    flip = torch.where(torch.rand(n, device=dev) < 0.5, -1.0, 1.0)
-    cos, sin = torch.cos(ang) * sc, torch.sin(ang) * sc
-    th = torch.stack([torch.stack([cos * flip, -sin, (torch.rand(n, device=dev) - .5) * .4], 1),
-                      torch.stack([sin * flip, cos, (torch.rand(n, device=dev) - .5) * .4], 1)], 1)
-    g = F.affine_grid(th, (n, 2, 32, 32), align_corners=False)
-    x = F.grid_sample(x, g, align_corners=False)
-    alpha, gray = x[:, :1], x[:, 1:]
-    bg = 0.65 + 0.3 * torch.rand(n, 1, 1, 1, device=dev)
-    fg = 0.15 + 0.35 * torch.rand(n, 1, 1, 1, device=dev)
-    tex = torch.rand(n, 1, 1, 1, device=dev) * 0.5
-    obj = fg + tex * (gray - 0.5)
-    img = bg * (1 - alpha) + obj * alpha
-    img = img + (0.06 + 0.12 * torch.rand(n, 1, 1, 1, device=dev)) * torch.randn_like(img)
-    sp = torch.rand_like(img); img = torch.where(sp < 0.01, 0.0, torch.where(sp > 0.995, 1.0, img))
-    return img.clamp(0, 1), labels[j]
+def render(n): return _render(src, labels, n)
 
 from classify_net import make_net
 net = make_net(1025).to(dev).to(memory_format=torch.channels_last)

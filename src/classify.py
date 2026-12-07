@@ -53,10 +53,15 @@ if SYNTH:
     # rendered silhouettes of the organizers' three pokeapi sources, labeled with anon ids via mapping.npz;
     # only dex numbers the mapping is sure of (trust.npz), so a wrong match cannot fight the real labels
     from sprites import load_masks, render_silhouettes
+    if os.environ.get("RENDER") == "fit": from fable7_render import render_silhouettes  # renderer fitted to the real images (fable_notes.md round 7)
+    if os.environ.get("RENDER") == "fit2": from fable9_render import render_silhouettes  # second fit: shading, edges, contrast (round 8)
+    if os.environ.get("RENDER") == "lv": from fable10_render import render_silhouettes_lv as render_silhouettes  # difficulty levels: every knob harder together (fable10_notes.md)
     mk, dex0 = load_masks(SYNTH)
     mp = np.load("mapping.npz"); d2a = np.zeros(1025, int); d2a[mp["dex"] - 1] = mp["anon"]
     ok = torch.tensor(np.isin(dex0.cpu().numpy() + 1, np.load("trust.npz")["dex"]), device=dev)
     syn = (mk[ok], torch.tensor(d2a, device=dev)[dex0[ok]])
+    # HARD: optional per-mask weights over masks.npz rows, to render hard species more often
+    synw = torch.tensor(np.load(os.environ["HARD"]), device=dev).float()[ok] if os.environ.get("HARD") else None
     print("synthetic sources", len(syn[0]), flush=True)
 ema = copy.deepcopy(net).eval() if EMA else None
 def ema_update():
@@ -66,7 +71,12 @@ def ema_update():
         for e, b in zip(ema.buffers(), net.buffers()): e.lerp_(b, 1 - EMA) if e.is_floating_point() else e.copy_(b)
 
 steps = EPOCHS * (len(X_img) // BS)
-opt = torch.optim.SGD(net.parameters(), lr=LR, momentum=0.9, nesterov=True, weight_decay=5e-4)
+# OPT=adamw: AdamW with weight decay WD (default 0.05) on weights only, for ARCH=cnx; LR is then the peak rate, e.g. 0.002
+if os.environ.get("OPT") == "adamw":
+    isw = lambda p: p.ndim > 1 and p.shape[0] != 1  # conv and linear weights; the (1, d, 1, 1) layer scales are not decayed
+    dec = [p for p in net.parameters() if isw(p)]; nodec = [p for p in net.parameters() if not isw(p)]
+    opt = torch.optim.AdamW([dict(params=dec, weight_decay=E("WD", 0.05)), dict(params=nodec, weight_decay=0.0)], lr=LR)
+else: opt = torch.optim.SGD(net.parameters(), lr=LR, momentum=0.9, nesterov=True, weight_decay=5e-4)
 sched = torch.optim.lr_scheduler.OneCycleLR(opt, LR, total_steps=steps, pct_start=0.15)
 scaler = torch.amp.GradScaler()
 Xi, Xy = torch.tensor(X_img, device=dev), torch.tensor(X_id, device=dev)
@@ -77,7 +87,7 @@ def predict(ix):
     with torch.no_grad(), torch.autocast("cuda", torch.bfloat16):
         for k in range(0, len(ix), 4096):
             x = norm(imgs[ix[k:k + 4096]].to(dev)[:, None]).to(memory_format=torch.channels_last)
-            views = tta_views(x, "small" if ROT <= 60 else "full")
+            views = tta_views(x, os.environ.get("TTA") or ("small" if ROT <= 60 else "full"))
             out.append((sum(F.softmax(model(v).float(), 1) for v in views) / len(views)).cpu())
     net.train(); return torch.cat(out)
 
@@ -89,7 +99,7 @@ for ep in range(EPOCHS):
         with torch.autocast("cuda", torch.bfloat16):
             ys = Xy[j]
             if syn is not None:
-                xs, k2 = render_silhouettes(syn[0], len(j))
+                xs, k2 = render_silhouettes(syn[0], len(j), weights=synw)
                 x = torch.cat([x, norm(xs * 255)]).to(memory_format=torch.channels_last); ys = torch.cat([ys, syn[1][k2]])
             out = net(x)
             loss = (-(Tgt[Xi[j]].float() * F.log_softmax(out.float(), 1)).sum(1).mean() if SOFT

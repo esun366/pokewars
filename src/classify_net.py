@@ -66,10 +66,22 @@ def _affine(x, deg, scale):
     g = F.affine_grid(th[None].expand(len(x), 2, 3), x.shape, align_corners=False)
     return F.grid_sample(x - 1.5, g, align_corners=False) + 1.5
 
+def _blur(x, sig):
+    k = torch.arange(-2, 3, device=x.device, dtype=x.dtype); k = torch.exp(-k ** 2 / (2 * sig ** 2)); k = k / k.sum()
+    x = F.conv2d(F.pad(x, (2, 2, 0, 0), mode="replicate"), k.view(1, 1, 1, 5))
+    return F.conv2d(F.pad(x, (0, 0, 2, 2), mode="replicate"), k.view(1, 1, 5, 1))
+
+def _contrast(x, g):  # stretch around the per-image median
+    m = x.flatten(1).median(1).values.view(-1, 1, 1, 1); return (x - m) * g + m
+
 def tta_views(x, kind="full"):
     # kind "small": flips, turns of 0, +-15 and +-30 degrees, and 2 zooms; for models trained with ROT=45
     # measured on the local split for a ROT=45 model: small 94.6%, full 94.3%
     flips = (x, x.flip(3))
+    if kind == "near16":
+        # near-identity views beat wider turns (fableB_notes.md): +0.35 to +0.6 top-1 per model over "small"
+        return [w for v in flips for w in (v, _affine(v, 10, 1.0), _affine(v, -10, 1.0), _affine(v, 0, 0.9), _blur(v, 0.6),
+                                            _contrast(v, 0.8), _affine(v, 15, 0.9), _affine(v, -15, 0.9))]
     if kind == "small":
         return [_affine(v, a, 1.0) for v in flips for a in (0, -15, 15, -30, 30)] + [_affine(v, 0, s) for v in flips for s in (0.9, 1.1)]
     # full: 24 views: 8 right-angle rotations and flips, the same turned 45 degrees, and 4 zooms

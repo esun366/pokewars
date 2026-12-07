@@ -15,8 +15,8 @@ body, head = net[:-1], net[-1]  # features before the last linear layer
 def run(ix, feats=False):
     P, Fs = [], []
     with torch.no_grad(), torch.autocast("cuda", torch.bfloat16):
-        for k in range(0, len(ix), 2048):
-            x = norm(imgs[ix[k:k + 2048]].to(dev)[:, None])
+        for k in range(0, len(ix), int(os.environ.get("BS", 2048))):  # BS: smaller batches for a shared gpu
+            x = norm(imgs[ix[k:k + int(os.environ.get("BS", 2048))]].to(dev)[:, None])
             f = [body(v).float() for v in tta_views(x, os.environ.get("TTA", "full"))]
             P.append((sum(F.softmax(head(z), 1) for z in f) / len(f)).cpu())
             if feats: Fs.append(F.normalize(sum(f) / len(f), dim=1).cpu())
