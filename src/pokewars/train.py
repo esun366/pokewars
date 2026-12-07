@@ -127,7 +127,10 @@ class WeightAverage:
         for mine, theirs in zip(self.module.parameters(), net.parameters(), strict=True):
             mine.lerp_(theirs, 1 - self.decay)
         for mine, theirs in zip(self.module.buffers(), net.buffers(), strict=True):
-            mine.lerp_(theirs, 1 - self.decay) if mine.is_floating_point() else mine.copy_(theirs)
+            if mine.is_floating_point():
+                mine.lerp_(theirs, 1 - self.decay)
+            else:
+                mine.copy_(theirs)
 
 
 def make_optimizer(net: torch.nn.Module, recipe: Recipe) -> torch.optim.Optimizer:
@@ -178,7 +181,7 @@ def train(recipe: Recipe, data: Images, sources: Sources) -> torch.nn.Module:
             sched.step()
             ema.update(net)
             total += loss.detach()
-        check = len(data.hold_img) and (epoch % 5 == 4 or epoch == recipe.epochs - 1)
+        check = len(data.hold_img) > 0 and (epoch % 5 == 4 or epoch == recipe.epochs - 1)
         top1 = f" held-out top-1 {held_out_top1(ema.module, data):.4f}" if check else ""
         log.info(f"epoch {epoch + 1}/{recipe.epochs} loss {total.item() / steps_per_epoch:.3f}{top1}")
     return ema.module
