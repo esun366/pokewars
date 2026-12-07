@@ -7,7 +7,7 @@ added about +1 to +2 points of top-1) and, in every batch, as many synthetic ren
 source silhouettes (render.py). It writes the averaged weights (model.pt), near16 probs for every
 cached image (probs.npz) and the resolved settings (config.toml) to runs/<recipe>/<seed>-<split|full>/.
 
-Recipes live in configs/*.toml; MODELS.md lists the runs behind the submitted ensemble.
+Recipes live in configs/*.toml; configs/final.toml lists the runs behind the submitted ensemble.
 """
 
 import copy

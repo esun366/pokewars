@@ -1,5 +1,5 @@
 # level-renderer ResNet: 2x wide, 3 residual blocks per stage, SGD, 80 epochs
-# (97.4% held-out top-1 for one model; MODELS.md lists the runs)
+# (97.4% held-out top-1 for one model; configs/final.toml lists the runs)
 epochs = 80
 arch = "resnet"
 width = 2.0

@@ -1,4 +1,4 @@
-# the submitted ensemble (MODELS.md): one ResNet and four ConvNeXt members, each as a split run
+# the submitted ensemble (Kaggle 84.82): one ResNet and four ConvNeXt members, each as a split run
 # (local score) and a full-data run; `pokewars run configs/final.toml` trains them and builds it.
 # The reservation settings are the defaults of data.load_probs and soft_reserve.soft_reserve
 table_split = "artifacts/table_split.npy"

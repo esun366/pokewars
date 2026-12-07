@@ -20,7 +20,7 @@ GRAY = 255  # gray levels per unit intensity
 RMSE_SCALE = 4.382900214041612  # kaggle score = 100 * (1 - rmse / RMSE_SCALE)
 DATA_DIR = Path(os.environ.get("POKEWARS_DATA", "data"))  # course data: train.csv, test.csv, images
 EXT_DIR = Path(os.environ.get("POKEWARS_EXT", "ext"))  # PokeAPI csvs and sprites (see README.md)
-# shipped inputs, regenerated in place by the step named beside each (README.md, "Artifacts")
+# shipped inputs, regenerated in place by the step named beside each
 ARTIFACTS = Path("artifacts")
 SPLIT = ARTIFACTS / "split.npz"  # pokewars setup split
 MAPPING = ARTIFACTS / "mapping.npz"  # pokewars setup map-ids

@@ -3,7 +3,7 @@ the ensemble, print the local score and write the submission.
 
 The id mapping, source masks, score tables and pseudo labels are shipped inputs (artifacts/);
 `pokewars setup ...`, `pokewars matchup`, `pokewars pseudo-pairs` and `pokewars labels` rebuild
-them (README.md).
+them.
 """
 
 import logging
