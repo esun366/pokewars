@@ -126,14 +126,13 @@ the tables without `--pseudo-pairs`, train without `--pseudo`, then alternate `l
 
 ## Changes from the original code
 
-Organizational changes keep behaviour; checked on CPU against commit `f125a2a` (identical
-outputs for the network forward pass, soft reservation, probs loading and the matchup features).
-These changes alter numbers:
+Organizational changes keep behaviour; checked against commit `f125a2a`: identical outputs for
+the network forward pass, training augmentation, soft reservation and the matchup features; the
+v16 probs reproduce local 86.26, and the saved checkpoints reproduce held-out top-1 98.11
+(ConvNeXt) and 97.64 (ResNet) through the cleaned near16 views. These changes alter numbers:
 
-- Weight averaging uses torch's `AveragedModel` (EMA of weights and batch-norm statistics); it
-  starts from the first update instead of the initial weights.
-- Training augmentation uses kornia's `RandomAffine` and `RandomHorizontalFlip` (uniform instead
-  of log-uniform zoom); the test-time turns and blur and the renderer's blur use kornia.
+- The test-time turns and blur and the renderer's blur use kornia (largest pixel difference of
+  a turn 1.2e-5; the blurs are equal); the renderer draws its random numbers in another order.
 - Training predicts with near16 views directly (the original predicted with other view sets and
   re-predicted later).
 - An ensemble is the equal-weight mean of its runs (the submissions used weight 1 for every

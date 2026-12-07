@@ -67,7 +67,7 @@ DARK_SHARE = 0.4  # share of specks that are dark; the rest are bright
 
 
 @dataclasses.dataclass
-class Settings:
+class RenderSettings:
     """every image's sampled settings: pose (n,) and (n, 2), image-wide values (n, 1, 1, 1)"""
 
     angle: torch.Tensor
@@ -114,14 +114,14 @@ def _per_image(t: torch.Tensor) -> torch.Tensor:
     return t.view(-1, 1, 1, 1)
 
 
-def sample_settings(level: torch.Tensor) -> Settings:
+def sample_settings(level: torch.Tensor) -> RenderSettings:
     """draw every setting of each image from its level's ranges"""
     n, dev = len(level), level.device
     size, stretch = _uniform(_of_level("size", level)), _symmetric(n, dev) * ASPECT / 2
     u = _symmetric(n, dev, 2)
     specks = _uniform(_of_level("specks", level))
     bright = (specks * (1 - DARK_SHARE) - _of_level("bright_off", level)).clamp(min=0)
-    return Settings(
+    return RenderSettings(
         angle=torch.deg2rad(_symmetric(n, dev) * _of_level("rot", level)),
         scale_x=torch.exp(-stretch) / size,
         scale_y=torch.exp(stretch) / size,
@@ -139,7 +139,7 @@ def sample_settings(level: torch.Tensor) -> Settings:
     )
 
 
-def _warp(masks: torch.Tensor, s: Settings) -> torch.Tensor:
+def _warp(masks: torch.Tensor, s: RenderSettings) -> torch.Tensor:
     """mirror, stretch, rotate and shift each mask at RENDER_SIZE, then average down to SIZE"""
     cos, sin = torch.cos(s.angle), torch.sin(s.angle)
     row_x = torch.stack([cos * s.flip * s.scale_x, -sin * s.scale_x, s.shift[:, 0]], 1)
@@ -150,7 +150,7 @@ def _warp(masks: torch.Tensor, s: Settings) -> torch.Tensor:
     return F.avg_pool2d(F.grid_sample(masks, grid, align_corners=False), RENDER_SIZE // SIZE)
 
 
-def _occlude(alpha: torch.Tensor, s: Settings, yy: torch.Tensor, xx: torch.Tensor) -> torch.Tensor:
+def _occlude(alpha: torch.Tensor, s: RenderSettings, yy: torch.Tensor, xx: torch.Tensor) -> torch.Tensor:
     """in an `occlusion` share of images, cut a background rectangle centred on a silhouette pixel"""
     n = len(alpha)
     centre = torch.multinomial(alpha.flatten(1).clamp(min=0) + 1e-6, 1)[:, 0]
@@ -161,13 +161,13 @@ def _occlude(alpha: torch.Tensor, s: Settings, yy: torch.Tensor, xx: torch.Tenso
     return alpha * (~box[:, None]).float()
 
 
-def _shade(alpha: torch.Tensor, s: Settings, yy: torch.Tensor, xx: torch.Tensor) -> torch.Tensor:
+def _shade(alpha: torch.Tensor, s: RenderSettings, yy: torch.Tensor, xx: torch.Tensor) -> torch.Tensor:
     """background with a linear gradient, silhouette `contrast` levels darker, in [0, 1]"""
     shading = s.gradient[:, :1] * (xx / (SIZE - 1) - 0.5) + s.gradient[:, 1:] * (yy / (SIZE - 1) - 0.5)
     return (s.background + shading - s.contrast * alpha) / GRAY
 
 
-def _specks(img: torch.Tensor, s: Settings) -> torch.Tensor:
+def _specks(img: torch.Tensor, s: RenderSettings) -> torch.Tensor:
     """set a `dark` share of pixels to exactly DARK and a `bright` share to exactly BRIGHT"""
     u = torch.rand_like(img)
     return torch.where(u < s.dark, DARK / GRAY, torch.where(u > 1 - s.bright, BRIGHT / GRAY, img))

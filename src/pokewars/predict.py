@@ -38,7 +38,7 @@ log = logging.getLogger(__name__)
 
 
 @dataclasses.dataclass(frozen=True)
-class Settings:
+class ReservationSettings:
     sharp: float = 2.0  # power on the ensemble mean
     k: int = 20  # candidate ids per image
     rounds: int = 3  # reservation rounds
@@ -46,7 +46,7 @@ class Settings:
 
 
 def reserve_rows(
-    runs: list[Path], table: Path, cache: dict, local_test: bool, settings: Settings
+    runs: list[Path], table: Path, cache: dict, local_test: bool, settings: ReservationSettings
 ) -> Reservation:
     """soft reservation over test rows and unlabeled training rows (with their observed scores),
     preceded by the table's held-out labeled rows when `local_test`"""
@@ -54,21 +54,24 @@ def reserve_rows(
     T = torch.tensor(np.load(table), device=dev).float()
     seen = seen_mask(cache, dev)
     unlabeled = cache["id1"] < 0
-    rows1, rows2 = [cache["te1"], cache["tr1"][unlabeled]], [cache["te2"], cache["tr2"][unlabeled]]
-    y = [np.full(len(cache["te1"]), np.nan, np.float32), cache["y"][unlabeled].astype(np.float32)]
+    # (first images, second images, observed scores) per group of rows, in output order
+    groups = [
+        (cache["te1"], cache["te2"], np.full(len(cache["te1"]), np.nan, np.float32)),
+        (cache["tr1"][unlabeled], cache["tr2"][unlabeled], cache["y"][unlabeled].astype(np.float32)),
+    ]
     if local_test:
         lab = ~unlabeled
         val = np.load(valrows_path(table))
         seen[cache["id1"][lab][val], cache["id2"][lab][val]] = False
-        rows1.insert(0, cache["tr1"][lab][val])
-        rows2.insert(0, cache["tr2"][lab][val])
-        y.insert(0, np.full(len(val), np.nan, np.float32))
+        groups.insert(
+            0, (cache["tr1"][lab][val], cache["tr2"][lab][val], np.full(len(val), np.nan, np.float32))
+        )
+    rows1, rows2, y = (np.concatenate(column) for column in zip(*groups, strict=True))
     P = load_probs(runs, settings.sharp)
-    rows1, rows2, y = np.concatenate(rows1), np.concatenate(rows2), np.concatenate(y)
     return soft_reserve(P, rows1, rows2, T, seen, y, settings.sigma, settings.rounds, settings.k)
 
 
-def evaluate(table: Path, runs: list[Path], cache: dict, settings: Settings) -> float:
+def evaluate(table: Path, runs: list[Path], cache: dict, settings: ReservationSettings) -> float:
     """local score of split runs with a split table, also on each half of the rows (tune on one,
     confirm on the other: choices made on all of them inflate the score)"""
     res = reserve_rows(runs, table, cache, True, settings)
@@ -85,7 +88,7 @@ def evaluate(table: Path, runs: list[Path], cache: dict, settings: Settings) -> 
     return score
 
 
-def submit(table: Path, runs: list[Path], out: Path, cache: dict, settings: Settings) -> None:
+def submit(table: Path, runs: list[Path], out: Path, cache: dict, settings: ReservationSettings) -> None:
     res = reserve_rows(runs, table, cache, False, settings)
     n_test = len(cache["te1"])
     sub = pd.read_csv(DATA_DIR / "sample_submission.csv")
@@ -99,14 +102,14 @@ def evaluate_command(
     table: Path, runs: list[Path], sharp: float = 2.0, cache: Path = Path("cache.npz")
 ) -> None:
     """Print the local score of split runs with a split table."""
-    evaluate(table, runs, load_cache(cache), Settings(sharp))
+    evaluate(table, runs, load_cache(cache), ReservationSettings(sharp))
 
 
 def submit_command(
     table: Path, out: Path, runs: list[Path], sharp: float = 2.0, cache: Path = Path("cache.npz")
 ) -> None:
     """Write the Kaggle submission from a full-data table and the runs of an ensemble."""
-    submit(table, runs, out, load_cache(cache), Settings(sharp))
+    submit(table, runs, out, load_cache(cache), ReservationSettings(sharp))
 
 
 def pseudo_pairs_command(
@@ -122,7 +125,7 @@ def pseudo_pairs_command(
     Keeps rows above min_confidence whose pair no other kept row claims (a pair occurs once).
     """
     c = load_cache(cache)
-    res = reserve_rows(runs, table, c, False, Settings(sharp))
+    res = reserve_rows(runs, table, c, False, ReservationSettings(sharp))
     unlabeled = np.where(c["id1"] < 0)[0]
     pair, conf = res.pair[len(c["te1"]) :], res.confidence[len(c["te1"]) :]
     _, inverse, counts = np.unique(pair[:, 0] * N_IDS + pair[:, 1], return_inverse=True, return_counts=True)
@@ -147,7 +150,7 @@ def labels_command(
     several rows takes its most confident row.
     """
     c = load_cache(cache)
-    res = reserve_rows(runs, table, c, False, Settings(sharp))
+    res = reserve_rows(runs, table, c, False, ReservationSettings(sharp))
     unlabeled = c["id1"] < 0
     img = np.concatenate([c["te1"], c["tr1"][unlabeled], c["te2"], c["tr2"][unlabeled]])
     prob = np.concatenate([res.first[0], res.second[0]])

@@ -10,6 +10,7 @@ cached image (probs.npz) and the resolved settings (config.toml) to runs/<recipe
 Recipes live in configs/*.toml; MODELS.md lists the runs behind the submitted ensemble.
 """
 
+import copy
 import dataclasses
 import json
 import logging
@@ -20,7 +21,6 @@ import numpy as np
 import torch
 import torch.nn.functional as F
 from torch.optim.lr_scheduler import OneCycleLR
-from torch.optim.swa_utils import AveragedModel, get_ema_multi_avg_fn
 
 from pokewars.data import (
     GRAY,
@@ -35,7 +35,7 @@ from pokewars.data import (
     load_cache,
     run_dir,
 )
-from pokewars.net import Augment, make_net, normalize, predict_probs
+from pokewars.net import augment, make_net, normalize, predict_probs
 from pokewars.render import load_masks, render_levels
 
 log = logging.getLogger(__name__)
@@ -119,6 +119,22 @@ def load_sources(recipe: Recipe, dev: str) -> Sources:
     return Sources(masks[trusted], torch.tensor(dex_to_anon, device=dev)[dex0[trusted]], weights)
 
 
+class WeightAverage:
+    """exponential moving average of the weights, starting from the untrained net; batch-norm
+    statistics are averaged too so they match the averaged weights (copying them caused mid-run
+    dips), integer buffers are copied"""
+
+    def __init__(self, net: torch.nn.Module, decay: float):
+        self.module, self.decay = copy.deepcopy(net).eval(), decay
+
+    @torch.no_grad()
+    def update(self, net: torch.nn.Module) -> None:
+        for mine, theirs in zip(self.module.parameters(), net.parameters(), strict=True):
+            mine.lerp_(theirs, 1 - self.decay)
+        for mine, theirs in zip(self.module.buffers(), net.buffers(), strict=True):
+            mine.lerp_(theirs, 1 - self.decay) if mine.is_floating_point() else mine.copy_(theirs)
+
+
 def make_optimizer(net: torch.nn.Module, recipe: Recipe) -> torch.optim.Optimizer:
     if recipe.optimizer == "sgd":
         return torch.optim.SGD(
@@ -152,9 +168,7 @@ def train(recipe: Recipe, data: Images, sources: Sources) -> torch.nn.Module:
     dev, bs = data.imgs.device, recipe.batch_size
     net = make_net(N_IDS, recipe.arch, recipe.width, recipe.drop, recipe.depth).to(dev)
     net = net.to(memory_format=torch.channels_last)
-    # the average includes batch-norm statistics, so they match the averaged weights
-    ema = AveragedModel(net, multi_avg_fn=get_ema_multi_avg_fn(recipe.ema), use_buffers=True)
-    augment = Augment(recipe.rot, recipe.scale, recipe.flip)
+    ema = WeightAverage(net, recipe.ema)
     opt = make_optimizer(net, recipe)
     steps_per_epoch = len(data.train_img) // bs
     sched = OneCycleLR(opt, recipe.lr, total_steps=recipe.epochs * steps_per_epoch, pct_start=0.15)
@@ -162,13 +176,15 @@ def train(recipe: Recipe, data: Images, sources: Sources) -> torch.nn.Module:
         net.train()
         order, total = torch.randperm(len(data.train_img), device=dev), torch.zeros((), device=dev)
         for batch in order[: steps_per_epoch * bs].view(steps_per_epoch, bs):
-            x = augment(normalize(data.imgs[data.train_img[batch]][:, None]))
+            x = augment(
+                normalize(data.imgs[data.train_img[batch]][:, None]), recipe.rot, recipe.scale, recipe.flip
+            )
             loss = batch_loss(net, x, data.train_id[batch], sources, recipe)
             opt.zero_grad(set_to_none=True)
             loss.backward()
             opt.step()
             sched.step()
-            ema.update_parameters(net)
+            ema.update(net)
             total += loss.detach()
         check = len(data.hold_img) and (epoch % 5 == 4 or epoch == recipe.epochs - 1)
         top1 = f" held-out top-1 {held_out_top1(ema.module, data):.4f}" if check else ""

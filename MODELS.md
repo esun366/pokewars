@@ -29,9 +29,8 @@ Notes:
   level-renderer ResNet `SYNTH=fable10_masks.npz HARD=fable10_maskw.npy RENDER=lv PHOTO=0
   NOISE=0 LS=0 EMA=0.999 ROT=30 SCALE=0.08 WIDTH=2.0 DEPTH=3`, 80 epochs; ConvNeXt the same plus
   `ARCH=cnx OPT=adamw LR=0.002 BS=256 WIDTH=1.5 ROT=25`, 40 epochs. configs/level_resnet.toml
-  and configs/convnext.toml hold these values. The cleaned code changes the weight averaging and
-  the augmentation library (README.md, "Changes from the original code"), so the four runs are
-  being retrained with it.
+  and configs/convnext.toml hold these values. The four runs are being retrained with the cleaned
+  code (README.md, "Changes from the original code").
 - lvdsplit and lvdfull predated near16 at training time; their `_n16` files were re-predicted
   with the near16 views afterwards. `pokewars train` writes near16 probs directly.
 - `render.LEVELS` holds the per-level occlusion settings introduced after lvd. Whether lvd was
