@@ -94,12 +94,14 @@ Both train on the labeled images plus pseudo labels (below) plus the renders.
   5. Multiply each pair's weight by the chance that no other row owns it, the product over all other
      rows of (1 - their weight on that pair). Renormalize, and repeat 3 rounds.
   6. The prediction is each row's weighted average of T[a,b].
-- This beats hard reservation (forbid claimed pairs) by 0.3. 98.5% of battles get the right pair.
+- This beats hard reservation (forbid claimed pairs) by 0.3. 98.5% of battles get the right pair
+  (98.7% with the final ensemble).
 
 ## 6. The matchup model (pair of species -> score)
 
-- Its error is 0.22 out of 10 with true identities. Training is on the labeled pairs, plus pairs
-  inferred for unlabeled rows at half weight.
+- Its error is 0.19 out of 10 with true identities (0.22 before refitting it on pairs inferred by
+  stronger classifiers). Training is on the labeled pairs, plus pairs inferred for unlabeled rows
+  at half weight.
 - The model is antisymmetric, so swapping the two Pokemon flips the result:
   logit(a, b) = g(a, b) - g(b, a) + s_a - s_b + U_a.V_b - U_b.V_a
   - g: an MLP (hidden 1024, 1024, 512) over both Pokemon's encodings and directional pair features
@@ -122,6 +124,10 @@ Both train on the labeled images plus pseudo labels (below) plus the renders.
   because the row's pair constraint adds information.
 - Unlabeled training images multiply their evidence across every battle they appear in, weighting
   candidate pairs by how well the matchup table fits each battle's observed score.
+- Pseudo labels on the test images help more than the local score shows. The local test images are
+  never pseudo-labeled, so the gain only appears on Kaggle: the final ensemble, trained on round-9
+  labels that cover the test images, scored 0.43 below the previous best locally but 0.58 above it
+  on Kaggle.
 
 ## 8. A small ensemble of strong models beats a big ensemble of mixed ones
 
@@ -130,5 +136,10 @@ Both train on the labeled images plus pseudo labels (below) plus the renders.
 - Dropping 6 legacy models: 83.13 -> 84.26 local (Kaggle 81.37 -> 82.02).
 - 3 ResNet pairs + 1 ConvNeXt pair: 86.39 local, 83.47 Kaggle. 1 ResNet pair + 1 ConvNeXt pair:
   86.26 local. Two recipes that make different mistakes beat many of one kind.
+- More seeds of the stronger recipe still help: two extra ConvNeXts on top of 1 ResNet + 1 ConvNeXt
+  raised the split-model score from 86.46 to 87.25, on both halves of the local test.
+- Final submission: 1 ResNet pair + 4 ConvNeXt pairs (10 models) on round-9 pseudo labels, 86.59
+  local, 84.82 Kaggle, our best. The previous best, 1 ResNet pair + 2 ConvNeXt pairs on older
+  labels, scored 87.02 local and 84.24 Kaggle. The Raichu benchmark is 81.46.
 - Each "pair" is one model trained without the local-test battles (to score it) and one trained on
   all labeled data; the submission averages both.

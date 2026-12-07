@@ -20,7 +20,8 @@ forms agree; fill in the personal ones yourself.
 | Feedback | personal (optional) |
 
 The selected Kaggle submissions are team-wide: sub_v18_clean.csv (84.82) and sub_v17_6models.csv
-(84.24). Do not select a different one on Kaggle; selection is shared by the whole team.
+(84.24), the team's two best public scores, which Kaggle selects automatically. Do not select a
+different one on Kaggle; selection is shared by the whole team.
 
 ## Field by field
 

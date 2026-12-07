@@ -1,8 +1,9 @@
 # Experiment log
 
 Every result below is on the local test unless marked Kaggle: 8,000 labeled training battles held out
-(`src/make_split.py`), whose images the classifiers never train on and whose pairs the matchup model
-never trains on. Local scores run about 1.7 points above Kaggle (71.38 local scored 69.71 public).
+(`pokewars setup split`), whose images the classifiers never train on and whose pairs the matchup
+model never trains on. Local scores run 1.45 to 2.9 points above Kaggle ("Local score vs Kaggle"
+below).
 
 Score = 100 * (1 - RMSE / 4.3829). Benchmarks: Pikachu 65.52, Raichu 81.46, first place 90.54.
 
@@ -80,10 +81,10 @@ showdown, older games), template matching against artwork (hurt), prototype matc
 | v12: + second level-renderer pair, more near16 local models | 82.68 | |
 | v13: + third level-renderer pair (97.6%, per-level occlusion), 11 split members | 83.13 | 81.37 |
 | v13c: v13 without the 6 legacy members (5 split members) | 84.26 | 82.02 |
-| v14s: 3 level-renderer ResNet pairs + 1 ConvNeXt pair (8 models, 2 recipes) | **86.39** | **83.47** |
+| v14s: 3 level-renderer ResNet pairs + 1 ConvNeXt pair (8 models, 2 recipes) | 86.39 | 83.47 |
 | v16: 1 level-renderer ResNet pair + 1 ConvNeXt pair (4 models) | 86.26 | 83.41 |
 | v16f: the 2 full-data models of v16 only | | 83.02 |
-| v17: v16 + the width-2.0 ConvNeXt pair, refitted matchup table (6 models) | 87.02 | 84.24 |
+| v17: v16 + the width-2.0 ConvNeXt pair, refitted matchup table (6 models) | **87.02** | 84.24 |
 | v18: cleaned code, 1 ResNet pair + 4 ConvNeXt pairs (10 models), round-9 labels, refitted table | 86.59 | **84.82** |
 
 The round-9 labels cover the test images, so the local test (never pseudo-labeled) understates
@@ -92,8 +93,8 @@ their gain; v18 was 0.43 below v17 locally but 0.58 above it on Kaggle.
 The split twins are worth keeping: each recipe's two runs (different seed, slightly different data)
 make partly different mistakes, and dropping them cost 0.39 on Kaggle.
 
-Raichu (81.46) is cleared by v13c and v14s. The ConvNeXt (`ARCH=cnx OPT=adamw LR=0.002 BS=256`, width 1.5,
-40 epochs, level renderer) reaches 98.1% alone and scores 84.69 by itself, above v13c.
+Raichu (81.46) is cleared on Kaggle from v13c on. The ConvNeXt (`ARCH=cnx OPT=adamw LR=0.002
+BS=256`, width 1.5, 40 epochs, level renderer) reaches 98.1% alone and scores 84.69 by itself, above v13c.
 
 ### Ensemble membership (measured on v13, local score)
 
@@ -129,16 +130,18 @@ than diversity. Then (both halves of the local test agree):
 | v18 | 86.59 | 84.82 | 1.77 |
 
 The gap grows with every choice made on the same 8,000 local rows (sharpening, view set, member
-selection), because those choices fit the rows' noise. Decisions are now made on one half of the rows
-and confirmed on the other (`soft_run.py eval` prints both halves); a single gap measurement has about
-+-0.4 noise of its own.
+selection), because those choices fit the rows' noise. v18's smaller gap comes from the round-9
+labels, which help on Kaggle but not locally (above). Decisions are now made on one half of the rows
+and confirmed on the other (`pokewars evaluate` prints both halves); a single gap measurement has
+about +-0.4 noise of its own.
 
 ### Re-tested settings
 
 - sharpening power on v13c: 1.5 and 2 tie on both halves, 2.5 and 3 lose; `SHARP=2` stays
-- near16 view set vs larger or per-model sets: no set beats it end to end (`fableB_notes.md`)
+- near16 view set vs larger or per-model sets: no set beats it end to end
+  (`experiments/notes/fableB_notes.md`)
 - renderer variants on top of the level renderer: real-image ROT=60, 75% hard share and a 3:1 render
-  share give no gain (`fable10_notes.md`)
+  share give no gain (`experiments/notes/fable10_notes.md`)
 
 ### Final round (night of Dec 6): composition, matchup refit, last screens
 
@@ -154,8 +157,8 @@ Composition, split models only, refitted matchup table, local score with the tun
 | two ConvNeXts, no ResNet | 86.42 | 87.13 / 85.75 |
 
 More ConvNeXt seeds keep helping on both halves, and the ResNet still adds diversity, so the final
-ensemble is one ResNet pair and three ConvNeXt pairs (`MODELS.md`). Single models: width-2.0 60-epoch
-ConvNeXt 98.19%, width-1.5 60-epoch 98.15% (98.04% at epoch 40), original width-1.5 40-epoch 98.11%.
+ensemble (v18) is one ResNet pair and four ConvNeXt pairs (`MODELS.md`). Single models: width-2.0
+60-epoch ConvNeXt 98.19%, width-1.5 60-epoch 98.15% (98.04% at epoch 40), original width-1.5 40-epoch 98.11%.
 
 Matchup refit: refitting the table on pseudo pairs inferred by two earlier ResNets lowers its
 true-identity RMSE from 0.219 to 0.193 and raises the local score by 0.20 on both halves with frozen
@@ -204,6 +207,8 @@ iterated 3 rounds; it beats hard reservation by 0.3 on the same models (`src/sof
 - round 5: adds the exact count of 67 unlabeled training images per id, and labels test images from
   their row's pair posterior instead of the image alone
 - round 6 (`soft_run.py labels`): test images from soft-reservation posteriors
+- round 9 (`artifacts/pseudo_labels_r9.npz`, 225,444 images including the test images): the labels
+  every v18 run trains on
 
 ## Ideas that did not help (measured on held-out images)
 
@@ -235,4 +240,4 @@ once one recipe clearly outclassed the rest).
   the same top-1 scored 0.4 lower end to end.
 
 Errors concentrate on the noisiest images (99.5% on the cleanest tenth, about 90% on the noisiest),
-and same-recipe models share most of their errors (`fable_notes.md` in the working folder).
+and same-recipe models share most of their errors (`experiments/notes/fable_notes.md`).

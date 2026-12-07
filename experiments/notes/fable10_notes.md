@@ -1,7 +1,7 @@
 # fable10 notes
 
 All numbers are on the local split (8,000 held-out rows, 15,541 held-out images) unless a line says
-otherwise. Scripts are `src/fable10_*.py`. Scratch: `~/.eric/scratch/eric-agent-scratch-2026-12-06-fable10`.
+otherwise. Scripts are `src/fable10_*.py`. The scratch folder is deleted.
 
 ## Baseline and what 83 needs (`fable10_base.py`)
 

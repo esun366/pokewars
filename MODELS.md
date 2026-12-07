@@ -11,7 +11,8 @@ ConvNeXt 98.1%, far above every older recipe. Dropping all older, weaker members
 local score from 83.13 to 84.26, because with equal weights each weaker member adds more wrong
 votes than diversity. The two architectures make different errors, so the pair of recipes beats
 either alone (84.69 each); more seeds of the same ResNet recipe added only about 0.1
-(EXPERIMENTS.md, "Ensemble membership").
+(EXPERIMENTS.md, "Ensemble membership"), while two more ConvNeXts raised the split-only score
+from 86.46 to 87.25 on both halves (EXPERIMENTS.md, "Final round"), hence four ConvNeXt pairs.
 
 ## Members
 
@@ -25,12 +26,13 @@ The runs of the cleaned code (configs/final.toml), all on the round-9 pseudo lab
 | runs/convnext/332-full | convnext | 332 | full | pseudo_labels_r9.npz | 40 | |
 | runs/convnext/341-split | convnext | 341 | split | pseudo_labels_r9.npz | 40 | 97.97% |
 | runs/convnext/342-full | convnext | 342 | full | pseudo_labels_r9.npz | 40 | |
-| runs/convnext/351-split | convnext | 351 | split | pseudo_labels_r9.npz | 40 | not recorded |
+| runs/convnext/351-split | convnext | 351 | split | pseudo_labels_r9.npz | 40 | 98.15% |
 | runs/convnext/352-full | convnext | 352 | full | pseudo_labels_r9.npz | 40 | |
-| runs/convnext/361-split | convnext | 361 | split | pseudo_labels_r9.npz | 40 | not recorded |
+| runs/convnext/361-split | convnext | 361 | split | pseudo_labels_r9.npz | 40 | 97.96% |
 | runs/convnext/362-full | convnext | 362 | full | pseudo_labels_r9.npz | 40 | |
 
-Full-data runs train on the local test images, so they have no held-out top-1.
+Full-data runs train on the local test images, so they have no held-out top-1. The 351 and 361
+values were computed afterwards from their saved probs.npz.
 
 To add a member, append a `[[member]]` to configs/final.toml and a row here.
 

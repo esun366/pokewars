@@ -20,7 +20,7 @@ Each script's first lines say what it measures and how to call it.
 | `sprite_cls.py`, `pose_clusters.py`, `nn_check.py` | classifiers on textured sprites, source and pose fingerprints, near-duplicate checks | `notes/fable_notes.md` |
 | `tta_eval.py`, `err_split.py`, `eval_combo.py` | test-time view sets, where the local error comes from, sharpening sweeps without reservation | `../EXPERIMENTS.md` |
 | `pipeline.py`, `eval_reserve.py` | the old end-to-end driver with hard cross-row pair reservation (`RESERVE=0.97`), replaced by soft reservation (+0.3) | `../EXPERIMENTS.md` |
-| `pseudo_images.py` | round-1 pseudo labels from pseudo-labeled pairs | `../EXPERIMENTS.md` "Pseudo labels" |
+| `pseudo_images.py`, `joint_labels.py` | round-1 pseudo labels from pseudo-labeled pairs; round-4 labels that multiply an image's evidence across its battles | `../EXPERIMENTS.md` "Pseudo labels" |
 | `fable_*.py`, `fable2_*.py` to `fable9_*.py` | analysis rounds 1 to 9: calibration, leaks, noise model, renderer fits, look-alike species, fine-tune pilots | `notes/fable_notes.md` |
 | `fable10_*.py` | the level renderer's derivation: inverse rendering of real images, alternate-form sources, renderer A/B fine-tunes, ConvNeXt with AdamW | `notes/fable10_notes.md` |
 | `fableB_*.py` | inference-time gains: the near16 view set (+1.2), calibration, member weights, error location | `notes/fableB_notes.md` |

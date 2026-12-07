@@ -19,10 +19,10 @@ v18 was 0.43 below v17 locally but 0.58 above it on Kaggle. Its models trained o
 labels, which include labels for the test images themselves (from the 98.5%-pair-accuracy v14s
 ensemble). The local test images were never pseudo-labeled, so the local score cannot see that gain.
 
-**Why is the local score about 2 to 3 points above Kaggle?**
+**Why is the local score 1.5 to 3 points above Kaggle?**
 Every choice tuned on the same 8,000 local rows (sharpening, view set, ensemble members) fits their
-noise a little. The gap grew from 1.45 (v10) to 2.9 (v14s). Later decisions were tuned on one half
-of the rows and confirmed on the other.
+noise a little. The gap grew from 1.45 (v10) to 2.9 (v14s); v18's 1.77 is smaller for the round-9
+reason above. Later decisions were tuned on one half of the rows and confirmed on the other.
 
 **Are we overfitting?**
 Not in the sense that matters. The models never see the local test images or the Kaggle test
@@ -93,10 +93,13 @@ memorize. The ConvNeXt is more accurate at a quarter of the size.
 ## Code
 
 **How big is the code, and how was it checked?**
-13 modules in `src/pokewars`, about 1,300 lines by tokei (docstrings included). It was reviewed by
+13 modules in `src/pokewars`, about 1,350 lines by tokei (docstrings included). It was reviewed by
 Codex twice and by an audit (six area auditors, an architecture review, a simplification pass and
-an overkill pass). `tests/golden.py` shows its training and prediction outputs are bit-identical to
-the code that produced the earlier submissions, and the final models were retrained with it.
+an overkill pass). CI runs `ruff format --check`, `ruff check` and 23 pytest tests. Against the
+original scripts, the cleaned code reproduces v16's local score (86.26) from its saved predictions;
+`README.md` lists the deliberate changes. `tests/golden.py` showed every later refactor left
+training and prediction outputs bit-identical, and the final models were retrained with the
+cleaned code.
 
 **Can I reproduce the submission?** `README.md` gives the commands; `MODELS.md` lists the runs.
 Runs are close to, not bit-for-bit equal to, the submitted ones (cuDNN autotuning).

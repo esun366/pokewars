@@ -47,8 +47,7 @@ Every module opens with a docstring describing its role.
 
     pokewars run configs/final.toml
 
-It needs the course data in `data/`, the PokeAPI tables in `ext/`, and these precomputed inputs in
-`artifacts/`:
+It needs the course data in `data/` and these precomputed inputs in `artifacts/`:
 
 - `split.npz` (local test split)
 - `mapping.npz` (id mapping)
@@ -58,8 +57,10 @@ It needs the course data in `data/`, the PokeAPI tables in `ext/`, and these pre
 - `pseudo_labels_r9.npz` (pseudo labels)
 
 Those inputs are not part of this upload: they are data, produced once by earlier versions of this
-code. Pseudo pairs are an intermediate used only to rebuild the score tables. Rebuilding the trust
-set and source masks also needs `artifacts/mapping_templates.npz` and `artifacts/form_urls.tsv`.
+code. Pseudo pairs are an intermediate used only to rebuild the score tables. Rebuilding the score
+tables, id mapping and source masks also needs the PokeAPI tables and sprites in `ext/`, and
+rebuilding the trust set and source masks needs `artifacts/mapping_templates.npz` and
+`artifacts/form_urls.tsv`.
 
 ## External data
 
