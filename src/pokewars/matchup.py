@@ -58,9 +58,7 @@ def real_features(dex: np.ndarray):
     te = pd.read_csv(EXT_DIR / "type_efficacy.csv").query("damage_type_id <= 18 and target_type_id <= 18")
     chart = np.ones((19, 19))
     chart[te.damage_type_id, te.target_type_id] = te.damage_factor / 100
-    # the hillclimb's features.npz stored these as float32; the found model was fitted on that rounding
-    quantized_stats = stats[dex].astype(np.float32).astype(np.float64)
-    return types[dex], quantized_stats, chart.astype(np.float32)
+    return types[dex], stats[dex], chart.astype(np.float32)
 
 
 def with_anon(table: pd.DataFrame, dex: np.ndarray) -> pd.DataFrame:
