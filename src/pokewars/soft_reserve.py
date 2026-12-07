@@ -92,7 +92,7 @@ def _no_candidate(w: torch.Tensor) -> torch.Tensor:
 
 
 def _normalize(w: torch.Tensor, joint: torch.Tensor) -> torch.Tensor:
-    """weights summing to 1 per row. A row with no usable candidate (all 20 x 20 candidate pairs
+    """weights summing to 1 per row. A row with no usable candidate (all k x k candidate pairs
     break a < b or are labeled pairs, or none fits its observed score) keeps its unconstrained
     `joint` weights, so it still gets an expected score instead of nothing; such rows are rare, and
     the submitted scores were made this way"""

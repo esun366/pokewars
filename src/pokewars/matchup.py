@@ -221,7 +221,8 @@ def train_one(id_features, pair_features, battles: Battles, seed: int, cfg: Matc
     """fit one seed; returns the win probability table (N, N)"""
     torch.manual_seed(seed)
     net = MatchupNet(id_features, pair_features.shape[-1], cfg.hidden).to(id_features.device)
-    per_id = [p for n, p in net.named_parameters() if n in ("free", "U", "V")]  # no weight decay
+    # no weight decay; the per-id strength s is not in this group and keeps weight decay
+    per_id = [p for n, p in net.named_parameters() if n in ("free", "U", "V")]
     rest = [p for n, p in net.named_parameters() if n not in ("free", "U", "V")]
     groups = [{"params": rest, "weight_decay": cfg.mlp_wd}, {"params": per_id, "weight_decay": 0}]
     opt = torch.optim.AdamW(groups, lr=cfg.lr)

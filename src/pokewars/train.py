@@ -135,6 +135,7 @@ class WeightAverage:
 
 def make_optimizer(net: torch.nn.Module, recipe: Recipe) -> torch.optim.Optimizer:
     if recipe.optimizer == "sgd":
+        # OneCycleLR cycles momentum (SGD) and beta1 (AdamW) from 0.95 to 0.85: 0.9 only satisfies nesterov
         return torch.optim.SGD(
             net.parameters(), lr=recipe.lr, momentum=0.9, nesterov=True, weight_decay=recipe.weight_decay
         )

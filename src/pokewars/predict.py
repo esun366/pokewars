@@ -90,7 +90,8 @@ def submit_command(table: Path, out: Path, runs: list[Path], cache: Path = Path(
 
 
 def pseudo_pairs_command(table: Path, out: Path, runs: list[Path], cache: Path = Path("cache.npz")) -> None:
-    """Write the most likely pair (a, b, y, w) of every unlabeled training row, for the matchup fit.
+    """Write the most likely pair (a, b, y, w) and the cache row (rows) of every unlabeled training
+    row, for the matchup fit.
 
     Keeps a row if its pair has confidence above MIN_PAIR_CONFIDENCE and no other unlabeled row, of
     any confidence, has the same most likely pair (a pair occurs once, so any second claim makes

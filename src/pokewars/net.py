@@ -89,6 +89,7 @@ def make_resnet(n_out: int, width: float, drop: float, depth: int) -> nn.Sequent
     for cout, stride in zip(dims, (1, 2, 2, 2), strict=True):
         layers += [Res(cin, cout, stride)] + [Res(cout, cout, 1) for _ in range(depth - 1)]
         cin = cout
+    # the stem is built after the stages to keep the init RNG order (golden outputs)
     stem = [nn.Conv2d(1, dims[0], 3, 1, 1, bias=False), nn.BatchNorm2d(dims[0]), nn.GELU()]
     head = [nn.AdaptiveAvgPool2d(1), nn.Flatten(), nn.Dropout(drop), nn.Linear(dims[-1], n_out)]
     return nn.Sequential(*stem, *layers, *head)

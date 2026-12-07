@@ -66,7 +66,8 @@ def load_sprites(dev: str) -> tuple[torch.Tensor, torch.Tensor]:
     return torch.tensor(np.stack(sprites)).to(dev), torch.tensor(dex0, device=dev)
 
 
-# mirror, rotation up to 60 deg, size 0.65 to 1.15 of the frame, shift up to 10% of the side
+# mirror, rotation up to 60 deg, kornia scale (1/1.15, 1/0.65): the sprite is drawn at 0.87 to
+# 1.54 of the frame side; shift up to 10% of the side
 SPRITE_POSE = K.AugmentationSequential(
     K.RandomHorizontalFlip(),
     K.RandomAffine(degrees=60, translate=(0.1, 0.1), scale=(1 / 1.15, 1 / 0.65), p=1.0),
