@@ -1,0 +1,15 @@
+# level-renderer ResNet: 2x wide, 3 residual blocks per stage, SGD, 80 epochs
+# (97.4% held-out top-1 for one model; MODELS.md lists the runs)
+epochs = 80
+arch = "resnet"
+width = 2.0
+depth = 3
+drop = 0.2
+optimizer = "sgd"
+lr = 0.2
+weight_decay = 5e-4
+batch_size = 512
+label_smoothing = 0.0
+ema = 0.999
+rot = 30.0
+scale = 0.08

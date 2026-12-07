@@ -11,6 +11,15 @@ data
 *.zip
 .env
 .env.*
+.pytest_cache/
+.ruff_cache/
+# training runs and downloaded form pngs
+/runs/
+/forms/
+
+# shipped inputs (README.md, "Artifacts")
+!artifacts/*.npy
+!artifacts/*.npz
 
 # downloaded pokeapi csvs and sprites
 /ext

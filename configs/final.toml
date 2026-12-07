@@ -1,0 +1,23 @@
+# the submitted ensemble (MODELS.md): two recipes, each as a split run (local score) and a
+# full-data run; `pokewars run configs/final.toml` trains the missing runs and builds it
+table_split = "artifacts/table_split.npy"
+table_full = "artifacts/table_full.npy"
+submission = "submission.csv"
+
+[reservation]
+sharp = 2.0
+k = 20
+rounds = 3
+sigma = 1.0
+
+[[member]]
+recipe = "configs/level_resnet.toml"
+split_seed = 221
+full_seed = 222
+labels = "artifacts/pseudo_labels_r7.npz"
+
+[[member]]
+recipe = "configs/convnext.toml"
+split_seed = 271
+full_seed = 272
+labels = "artifacts/pseudo_labels_r8.npz"

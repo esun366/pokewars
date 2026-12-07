@@ -1,0 +1,15 @@
+# ConvNeXt on the level renderer, AdamW (with SGD its 1e-6 layer scales never move), 40 epochs
+# (architecture diversity for the ensemble; MODELS.md lists the runs)
+epochs = 40
+arch = "cnx"
+width = 1.5
+depth = 2  # unused by cnx
+drop = 0.2
+optimizer = "adamw"
+lr = 0.002
+weight_decay = 0.05
+batch_size = 256
+label_smoothing = 0.0
+ema = 0.999
+rot = 25.0
+scale = 0.08
