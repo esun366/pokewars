@@ -13,13 +13,12 @@ level-50 damage model (best move per class with same-type bonus, type effectiven
 accuracy, fraction of HP per hit, priority hits, speed order). Weighted binary cross-entropy on
 y/10, pseudo pairs (`pokewars pseudo-pairs`) weighted by w * pseudo_weight; mean of seeds.
 
-`pokewars matchup split` fits on labeled rows outside the local test split (T_split_hc.npy, for
-`evaluate`); `pokewars matchup full` fits on all labeled rows (T_full_hc.npy, for `submit`).
+`pokewars matchup split` fits on labeled rows outside the local test split (table_split.npy, for
+`evaluate`); `pokewars matchup full` fits on all labeled rows (table_full.npy, for `submit`).
 """
 
 import dataclasses
 import logging
-import time
 from pathlib import Path
 
 import numpy as np
@@ -45,19 +44,18 @@ class MatchupConfig:
     lr: float = 2e-3
     mlp_wd: float = 0.05
     batch: int = 4096
-    time_budget: float = 640.0  # seconds; no new seed starts if it would end past this
 
 
-def real_features(dex: np.ndarray, csv_dir: Path = EXT_DIR):
+def real_features(dex: np.ndarray):
     """types (N, 2), base stats (N, 6) and the 19x19 type chart per anonymous id from PokeAPI csvs;
     dex: Pokedex number per anonymous id (index 0 unused); type 0 = none"""
-    pt = pd.read_csv(csv_dir / "pokemon_types.csv").query(f"pokemon_id <= {N_SPECIES}")
+    pt = pd.read_csv(EXT_DIR / "pokemon_types.csv").query(f"pokemon_id <= {N_SPECIES}")
     types = np.zeros((N_IDS, 2), int)
     types[pt.pokemon_id, pt.slot - 1] = pt.type_id
-    ps = pd.read_csv(csv_dir / "pokemon_stats.csv").query(f"pokemon_id <= {N_SPECIES}")
+    ps = pd.read_csv(EXT_DIR / "pokemon_stats.csv").query(f"pokemon_id <= {N_SPECIES}")
     stats = np.zeros((N_IDS, 6))
     stats[ps.pokemon_id, ps.stat_id - 1] = ps.base_stat
-    te = pd.read_csv(csv_dir / "type_efficacy.csv").query("damage_type_id <= 18 and target_type_id <= 18")
+    te = pd.read_csv(EXT_DIR / "type_efficacy.csv").query("damage_type_id <= 18 and target_type_id <= 18")
     chart = np.ones((19, 19))
     chart[te.damage_type_id, te.target_type_id] = te.damage_factor / 100
     # the hillclimb's features.npz stored these as float32; the found model was fitted on that rounding
@@ -65,27 +63,26 @@ def real_features(dex: np.ndarray, csv_dir: Path = EXT_DIR):
     return types[dex], quantized_stats, chart.astype(np.float32)
 
 
-def move_profiles(dex: np.ndarray, types: np.ndarray, csv_dir: Path = EXT_DIR):
+def with_anon(table: pd.DataFrame, dex: np.ndarray) -> pd.DataFrame:
+    """the rows of a per-species PokeAPI table whose species has an anonymous id, with that id"""
+    anon_of_dex = pd.Series(np.arange(1, N_IDS), index=dex[1:])
+    return table.assign(anon=table.pokemon_id.map(anon_of_dex)).dropna(subset=["anon"])
+
+
+def move_profiles(dex: np.ndarray, types: np.ndarray):
     """best power x accuracy x same-type bonus (power capped at 150) per anonymous id, move type and
     class (physical, special), over (all learn methods, level-up only); and the same for priority
     moves. Both (2, N, 19, 2)."""
-    moves = pd.read_csv(csv_dir / "moves.csv")
+    moves = pd.read_csv(EXT_DIR / "moves.csv")
     moves = moves[moves.power.notna() & moves.damage_class_id.isin([2, 3])]
-    learn = pd.read_csv(
-        csv_dir / "pokemon_moves.csv", usecols=["pokemon_id", "move_id", "pokemon_move_method_id"]
-    )
-    anon_of_dex = pd.Series(np.arange(1, N_IDS), index=dex[1:])
-    learn = learn.assign(anon=learn.pokemon_id.map(anon_of_dex)).dropna(subset=["anon"])
+    columns = ["pokemon_id", "move_id", "pokemon_move_method_id"]
+    learn = with_anon(pd.read_csv(EXT_DIR / "pokemon_moves.csv", usecols=columns), dex)
     learn = learn.merge(moves, left_on="move_id", right_on="id")
     anon = learn.anon.astype(int).values
     move_type, cls = learn.type_id.values, learn.damage_class_id.values - 2
     stab = (move_type == types[anon, 0]) | (move_type == types[anon, 1])
-    value = (
-        np.minimum(learn.power.values, 150.0)
-        * learn.accuracy.fillna(100).values
-        / 100
-        * np.where(stab, 1.5, 1.0)
-    )
+    power = np.minimum(learn.power.values, 150.0)
+    value = power * learn.accuracy.fillna(100).values / 100 * np.where(stab, 1.5, 1.0)
     profile, priority = np.zeros((2, N_IDS, 19, 2)), np.zeros((2, N_IDS, 19, 2))
     for pool, in_pool in enumerate((np.ones(len(learn), bool), learn.pokemon_move_method_id.values == 1)):
         np.maximum.at(profile[pool], (anon[in_pool], move_type[in_pool], cls[in_pool]), value[in_pool])
@@ -94,29 +91,25 @@ def move_profiles(dex: np.ndarray, types: np.ndarray, csv_dir: Path = EXT_DIR):
     return profile, priority
 
 
-def ability_onehots(dex: np.ndarray, csv_dir: Path = EXT_DIR) -> np.ndarray:
+def ability_onehots(dex: np.ndarray) -> np.ndarray:
     """(N, 2 x abilities held by at least 4 species): one column for the regular and one for the
     hidden form of each ability"""
-    held = pd.read_csv(csv_dir / "pokemon_abilities.csv")
-    anon_of_dex = pd.Series(np.arange(1, N_IDS), index=dex[1:])
-    held = held.assign(anon=held.pokemon_id.map(anon_of_dex)).dropna(subset=["anon"])
+    held = with_anon(pd.read_csv(EXT_DIR / "pokemon_abilities.csv"), dex)
     counts = held.ability_id.value_counts()
     keep = np.sort(counts.index[counts >= 4].values)
     held = held[held.ability_id.isin(keep)]
+    column = np.searchsorted(keep, held.ability_id.values) * 2 + held.is_hidden.values
     onehots = np.zeros((N_IDS, len(keep) * 2))
-    onehots[
-        held.anon.astype(int).values,
-        np.searchsorted(keep, held.ability_id.values) * 2 + held.is_hidden.values,
-    ] = 1
+    onehots[held.anon.astype(int).values, column] = 1
     return onehots
 
 
-def build_features(dex: np.ndarray, csv_dir: Path = EXT_DIR) -> tuple[np.ndarray, np.ndarray]:
+def build_features(dex: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
     """per-id features (N, F) and standardised pair features (N, N, K) for Pokedex numbers `dex`
     (per anonymous id, index 0 unused); N = N_IDS throughout this module"""
-    types, stats, chart = real_features(dex, csv_dir)
-    prof, prio = move_profiles(dex, types, csv_dir)
-    id_features = pokemon_features(stats, types, prof, prio, ability_onehots(dex, csv_dir))
+    types, stats, chart = real_features(dex)
+    prof, prio = move_profiles(dex, types)
+    id_features = pokemon_features(stats, types, prof, prio, ability_onehots(dex))
     return id_features, standardize(pair_features(types, stats, chart, prof, prio))
 
 
@@ -152,7 +145,7 @@ def pair_features(types, stats, chart, prof, prio) -> np.ndarray:
     pair += [
         np.log(L[:, 1][:, None] / L[:, 2][None, :]),
         np.log(L[:, 3][:, None] / L[:, 4][None, :]),
-        np.log(L[:, 0][:, None] * 1.0 / L[:, 0][None, :]),
+        np.log(L[:, 0][:, None] / L[:, 0][None, :]),
     ]
     return np.stack(pair, -1).astype(np.float32)
 
@@ -276,29 +269,19 @@ def training_battles(pairs: dict, pseudo: dict | None, cfg: MatchupConfig, dev: 
 
 
 def fit_table(
-    id_features: np.ndarray,
-    pair_features: np.ndarray,
-    pairs: dict,
-    pseudo: dict | None,
-    cfg: MatchupConfig | None = None,
+    id_features: np.ndarray, pair_features: np.ndarray, pairs: dict, pseudo: dict | None, cfg: MatchupConfig
 ) -> np.ndarray:
     """score table (N, N) from labeled pairs (a, b, y) and optional pseudo pairs (a, b, y, w)"""
-    cfg = cfg or MatchupConfig()
     dev = device()
     id_features, pair_features = (
         torch.tensor(id_features, device=dev),
         torch.tensor(pair_features, device=dev),
     )
     battles = training_battles(pairs, pseudo, cfg, dev)
-    T, seeds, t0 = 0, 0, time.time()
+    T = 0
     for seed in range(cfg.seeds):
-        elapsed = time.time() - t0
-        if seeds and elapsed + elapsed / seeds > cfg.time_budget:
-            break
         T = T + train_one(id_features, pair_features, battles, seed, cfg)
-        seeds += 1
-    log.info(f"seeds used {seeds}, train time {time.time() - t0:.0f} s")
-    T = T / seeds
+    T = T / cfg.seeds
     return (10 * T).cpu().numpy().astype(np.float32)
 
 
@@ -311,12 +294,7 @@ def dex_of_anon(mapping: Path) -> np.ndarray:
 
 
 def matchup_command(
-    mode: str,
-    out: Path,
-    pseudo_pairs: Path | None = None,
-    mapping: Path = MAPPING,
-    split: Path = SPLIT,
-    cache: Path = Path("cache.npz"),
+    mode: str, out: Path, pseudo_pairs: Path | None = None, cache: Path = Path("cache.npz")
 ) -> None:
     """Fit the matchup score table of every pair of anonymous ids.
 
@@ -328,13 +306,15 @@ def matchup_command(
         raise ValueError("mode must be split or full")
     c = load_cache(cache)
     lab = np.where(c["id1"] >= 0)[0]
-    keep = ~np.isin(lab, np.load(split)["test_rows"]) if mode == "split" else np.ones(len(lab), bool)
+    keep = ~np.isin(lab, np.load(SPLIT)["test_rows"]) if mode == "split" else np.ones(len(lab), bool)
     a, b, y = c["id1"][lab], c["id2"][lab], c["y"][lab]
-    id_features, pair_features = build_features(dex_of_anon(mapping))
+    id_features, pair_features = build_features(dex_of_anon(MAPPING))
     pseudo = dict(np.load(pseudo_pairs)) if pseudo_pairs else None
-    T = fit_table(id_features, pair_features, dict(a=a[keep], b=b[keep], y=y[keep]), pseudo)
+    pairs = dict(a=a[keep], b=b[keep], y=y[keep])
+    T = fit_table(id_features, pair_features, pairs, pseudo, MatchupConfig())
     np.save(out, T)
     if mode == "split":
+        # positions among the labeled rows, as predict.reserve_rows indexes them
         np.save(valrows_path(out), np.where(~keep)[0])
         log.info(f"true-id rmse on the local test rows: {rmse(T[a[~keep], b[~keep]], y[~keep]):.4f}")
     log.info(f"saved {out}")

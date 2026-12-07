@@ -1,8 +1,32 @@
 import numpy as np
 import torch
 
-from pokewars.data import N_IDS
+from pokewars import matchup
+from pokewars.data import N_IDS, valrows_path
 from pokewars.matchup import MatchupNet, pair_features, standardize, win_table
+
+
+def test_split_valrows_index_the_labeled_rows(tmp_path, monkeypatch):
+    # rows 0, 2, 5 are unlabeled; the local test rows are rows 3 and 6 of the full train table
+    id1 = np.array([-1, 10, -1, 11, 12, -1, 13, 14])
+    np.savez(tmp_path / "cache.npz", id1=id1, id2=id1 + 100, y=np.arange(8.0))
+    np.savez(tmp_path / "split.npz", test_rows=np.array([3, 6]))
+    monkeypatch.setattr(matchup, "SPLIT", tmp_path / "split.npz")
+    monkeypatch.setattr(matchup, "dex_of_anon", lambda mapping: None)
+    monkeypatch.setattr(matchup, "build_features", lambda dex: (None, None))
+    fitted = {}
+
+    def fake_fit(id_features, pair_features, pairs, pseudo, cfg):
+        fitted.update(pairs)
+        return np.zeros((200, 200))
+
+    monkeypatch.setattr(matchup, "fit_table", fake_fit)
+    out = tmp_path / "table_split.npy"
+    matchup.matchup_command("split", out, cache=tmp_path / "cache.npz")
+    val = np.load(valrows_path(out))
+    lab = id1 >= 0
+    assert list(id1[lab][val]) == [11, 13]  # how predict.reserve_rows reads them back
+    assert list(fitted["a"]) == [10, 12, 14]
 
 
 def toy_net(n_pair: int = 3) -> tuple[MatchupNet, torch.Tensor]:
