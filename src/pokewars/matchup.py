@@ -30,7 +30,6 @@ from torch import nn
 
 from pokewars.data import EXT_DIR, MAPPING, N_IDS, SPLIT, device, load_cache, rmse, valrows_path
 
-N = N_IDS
 log = logging.getLogger(__name__)
 
 
@@ -75,7 +74,7 @@ def move_profiles(dex: np.ndarray, types: np.ndarray, csv_dir: Path = EXT_DIR):
     learn = pd.read_csv(
         csv_dir / "pokemon_moves.csv", usecols=["pokemon_id", "move_id", "pokemon_move_method_id"]
     )
-    anon_of_dex = pd.Series(np.arange(1, N), index=dex[1:])
+    anon_of_dex = pd.Series(np.arange(1, N_IDS), index=dex[1:])
     learn = learn.assign(anon=learn.pokemon_id.map(anon_of_dex)).dropna(subset=["anon"])
     learn = learn.merge(moves, left_on="move_id", right_on="id")
     anon = learn.anon.astype(int).values
@@ -87,7 +86,7 @@ def move_profiles(dex: np.ndarray, types: np.ndarray, csv_dir: Path = EXT_DIR):
         / 100
         * np.where(stab, 1.5, 1.0)
     )
-    profile, priority = np.zeros((2, N, 19, 2)), np.zeros((2, N, 19, 2))
+    profile, priority = np.zeros((2, N_IDS, 19, 2)), np.zeros((2, N_IDS, 19, 2))
     for pool, in_pool in enumerate((np.ones(len(learn), bool), learn.pokemon_move_method_id.values == 1)):
         np.maximum.at(profile[pool], (anon[in_pool], move_type[in_pool], cls[in_pool]), value[in_pool])
         fast = in_pool & (learn.priority.values > 0)
@@ -99,12 +98,12 @@ def ability_onehots(dex: np.ndarray, csv_dir: Path = EXT_DIR) -> np.ndarray:
     """(N, 2 x abilities held by at least 4 species): one column for the regular and one for the
     hidden form of each ability"""
     held = pd.read_csv(csv_dir / "pokemon_abilities.csv")
-    anon_of_dex = pd.Series(np.arange(1, N), index=dex[1:])
+    anon_of_dex = pd.Series(np.arange(1, N_IDS), index=dex[1:])
     held = held.assign(anon=held.pokemon_id.map(anon_of_dex)).dropna(subset=["anon"])
     counts = held.ability_id.value_counts()
     keep = np.sort(counts.index[counts >= 4].values)
     held = held[held.ability_id.isin(keep)]
-    onehots = np.zeros((N, len(keep) * 2))
+    onehots = np.zeros((N_IDS, len(keep) * 2))
     onehots[
         held.anon.astype(int).values,
         np.searchsorted(keep, held.ability_id.values) * 2 + held.is_hidden.values,
@@ -113,13 +112,12 @@ def ability_onehots(dex: np.ndarray, csv_dir: Path = EXT_DIR) -> np.ndarray:
 
 
 def build_features(dex: np.ndarray, csv_dir: Path = EXT_DIR) -> tuple[np.ndarray, np.ndarray]:
-    """per-id features X (N, F) and standardised pair features PF (N, N, K) for Pokedex numbers
-    `dex` (per anonymous id, index 0 unused)"""
+    """per-id features (N, F) and standardised pair features (N, N, K) for Pokedex numbers `dex`
+    (per anonymous id, index 0 unused); N = N_IDS throughout this module"""
     types, stats, chart = real_features(dex, csv_dir)
     prof, prio = move_profiles(dex, types, csv_dir)
-    X = pokemon_features(stats, types, prof, prio, ability_onehots(dex, csv_dir))
-    PF = standardize(pair_features(types, stats, chart, prof, prio))
-    return X, PF
+    id_features = pokemon_features(stats, types, prof, prio, ability_onehots(dex, csv_dir))
+    return id_features, standardize(pair_features(types, stats, chart, prof, prio))
 
 
 def level50(stats: np.ndarray) -> np.ndarray:
@@ -159,40 +157,49 @@ def pair_features(types, stats, chart, prof, prio) -> np.ndarray:
     return np.stack(pair, -1).astype(np.float32)
 
 
-def standardize(PF: np.ndarray) -> np.ndarray:
-    """zero the unused id 0 and standardise each feature over the real pairs"""
-    PF[0] = 0
-    PF[:, 0] = 0
-    flat = PF[1:, 1:].reshape(-1, PF.shape[-1])
-    return (PF - flat.mean(0)) / (flat.std(0) + 1e-6)
+def standardize(features: np.ndarray) -> np.ndarray:
+    """standardise each pair feature with the mean and sd over the real pairs; the unused id 0's
+    raw features are set to 0 first (so after standardising they are -mean / sd, never used)"""
+    features[0] = 0
+    features[:, 0] = 0
+    real = features[1:, 1:].reshape(-1, features.shape[-1])
+    return (features - real.mean(0)) / (real.std(0) + 1e-6)
 
 
 def pokemon_features(stats, types, prof, prio, abilities) -> np.ndarray:
     """log stats, stat total, types, move profiles, has a priority move, abilities (N, F)"""
     log_stats = np.log(stats[1:])
     S = (np.log(np.maximum(stats, 1)) - log_stats.mean(0)) / log_stats.std(0)
-    type_hot = np.zeros((N, 19))
-    type_hot[np.arange(N), types[:, 0]] = 1
-    type_hot[np.arange(N), types[:, 1]] += 1
+    type_hot = np.zeros((N_IDS, 19))
+    type_hot[np.arange(N_IDS), types[:, 0]] = 1
+    type_hot[np.arange(N_IDS), types[:, 1]] += 1
     type_hot[:, 0] = 0
-    moves = [np.log1p(prof[pool].reshape(N, -1)) / 5 for pool in range(2)]
+    moves = [np.log1p(prof[pool].reshape(N_IDS, -1)) / 5 for pool in range(2)]
     priority = (prio[0].max((1, 2)) > 0).astype(float)[:, None]
     total = (stats.sum(1, keepdims=True) - stats[1:].sum(1).mean()) / stats[1:].sum(1).std()
-    X = np.concatenate([S, total, type_hot, *moves, priority, abilities], 1).astype(np.float32)
-    X[0] = 0
-    return X
+    features = np.concatenate([S, total, type_hot, *moves, priority, abilities], 1).astype(np.float32)
+    features[0] = 0
+    return features
 
 
 class MatchupNet(nn.Module):
+    """the logit of the module docstring: s, U, V are the per-id strength and latent factors"""
+
     def __init__(
-        self, X: torch.Tensor, n_pair: int, hidden: int, dropout: float, emb: int = 32, rank: int = 16
+        self,
+        id_features: torch.Tensor,
+        n_pair: int,
+        hidden: int,
+        dropout: float,
+        emb: int = 32,
+        rank: int = 16,
     ):
         super().__init__()
-        self.enc = nn.Sequential(nn.Linear(X.shape[1], 128), nn.GELU(), nn.Linear(128, emb))
-        self.free = nn.Parameter(torch.zeros(N, emb))
-        self.s = nn.Parameter(torch.zeros(N))
-        self.U = nn.Parameter(0.05 * torch.randn(N, rank))
-        self.V = nn.Parameter(0.05 * torch.randn(N, rank))
+        self.enc = nn.Sequential(nn.Linear(id_features.shape[1], 128), nn.GELU(), nn.Linear(128, emb))
+        self.free = nn.Parameter(torch.zeros(N_IDS, emb))
+        self.s = nn.Parameter(torch.zeros(N_IDS))
+        self.U = nn.Parameter(0.05 * torch.randn(N_IDS, rank))
+        self.V = nn.Parameter(0.05 * torch.randn(N_IDS, rank))
         self.mlp = nn.Sequential(
             nn.Linear(2 * emb + 2 * n_pair, hidden),
             nn.GELU(),
@@ -204,82 +211,102 @@ class MatchupNet(nn.Module):
             nn.GELU(),
             nn.Linear(hidden // 2, 1),
         )
-        self.register_buffer("X", X)
+        self.register_buffer("id_features", id_features)
 
     def embed(self):
-        return self.enc(self.X) + self.free
+        return self.enc(self.id_features) + self.free
 
-    def forward(self, a, b, PF, H=None):
-        """logit that a beats b"""
+    def forward(self, a, b, pair_features, H=None):
+        """logit that a beats b; H: the embeddings, when computed once for many calls"""
         H = self.embed() if H is None else H
-        ha, hb, pab, pba = H[a], H[b], PF[a, b], PF[b, a]
+        ha, hb, pab, pba = H[a], H[b], pair_features[a, b], pair_features[b, a]
         g_ab = self.mlp(torch.cat([ha, hb, pab, pba], -1)).squeeze(-1)
         g_ba = self.mlp(torch.cat([hb, ha, pba, pab], -1)).squeeze(-1)
         latent = self.s[a] - self.s[b] + (self.U[a] * self.V[b]).sum(-1) - (self.U[b] * self.V[a]).sum(-1)
         return g_ab - g_ba + latent
 
 
-def train_one(X, PF, A, B, Y, W, seed: int, cfg: MatchupConfig) -> torch.Tensor:
+@dataclasses.dataclass
+class Battles:
+    """training battles as tensors: first and second id, score y in [0, 10], loss weight"""
+
+    first: torch.Tensor
+    second: torch.Tensor
+    score: torch.Tensor
+    weight: torch.Tensor
+
+
+def train_one(id_features, pair_features, battles: Battles, seed: int, cfg: MatchupConfig) -> torch.Tensor:
     """fit one seed; returns the win probability table (N, N)"""
     torch.manual_seed(seed)
     np.random.seed(seed)
-    net = MatchupNet(X, PF.shape[-1], cfg.hidden, cfg.dropout).to(X.device)
+    net = MatchupNet(id_features, pair_features.shape[-1], cfg.hidden, cfg.dropout).to(id_features.device)
     per_id = [p for n, p in net.named_parameters() if n in ("free", "U", "V")]  # no weight decay
     rest = [p for n, p in net.named_parameters() if n not in ("free", "U", "V")]
     groups = [{"params": rest, "weight_decay": cfg.mlp_wd}, {"params": per_id, "weight_decay": 0}]
     opt = torch.optim.AdamW(groups, lr=cfg.lr)
-    steps = cfg.epochs * ((len(A) + cfg.batch - 1) // cfg.batch)
-    sched = torch.optim.lr_scheduler.OneCycleLR(opt, max_lr=cfg.lr, total_steps=steps, pct_start=0.1)
+    n = len(battles.first)
+    sched = torch.optim.lr_scheduler.OneCycleLR(
+        opt, cfg.lr, total_steps=cfg.epochs * -(-n // cfg.batch), pct_start=0.1
+    )
     net.train()
     for _ in range(cfg.epochs):
-        for idx in torch.randperm(len(A), device=X.device).split(cfg.batch):
-            a, b = A[idx], B[idx]
-            bce = F.binary_cross_entropy_with_logits(net(a, b, PF), Y[idx] / 10, reduction="none")
+        for idx in torch.randperm(n, device=id_features.device).split(cfg.batch):
+            a, b, w = battles.first[idx], battles.second[idx], battles.weight[idx]
+            logit = net(a, b, pair_features)
+            bce = F.binary_cross_entropy_with_logits(logit, battles.score[idx] / 10, reduction="none")
             ids = torch.cat([a, b])
             sizes = [(t[ids] ** 2).sum(-1).mean() for t in (net.free, net.U, net.V)]
             opt.zero_grad(set_to_none=True)
-            ((bce * W[idx]).sum() / W[idx].sum() + cfg.emb_l2 * sum(sizes)).backward()
+            ((bce * w).sum() / w.sum() + cfg.emb_l2 * sum(sizes)).backward()
             opt.step()
             sched.step()
-    return win_table(net, PF)
+    return win_table(net, pair_features)
 
 
 @torch.no_grad()
-def win_table(net: MatchupNet, PF: torch.Tensor) -> torch.Tensor:
+def win_table(net: MatchupNet, pair_features: torch.Tensor) -> torch.Tensor:
     """(N, N) probability that a beats b, row by row"""
     net.eval()
-    dev = PF.device
-    T = torch.zeros(N, N, device=dev)
-    H, everyone = net.embed(), torch.arange(N, device=dev)
-    for i in range(1, N):
-        T[i] = torch.sigmoid(net(torch.full((N,), i, device=dev), everyone, PF, H))
+    dev = pair_features.device
+    T = torch.zeros(N_IDS, N_IDS, device=dev)
+    H, everyone = net.embed(), torch.arange(N_IDS, device=dev)
+    for i in range(1, N_IDS):
+        T[i] = torch.sigmoid(net(torch.full((N_IDS,), i, device=dev), everyone, pair_features, H))
     return T
 
 
-def training_pairs(pairs: dict, pseudo: dict | None, cfg: MatchupConfig, dev: str):
-    """ids a, b, score y and weight w of labeled pairs (w = 1) and pseudo pairs (w = confidence *
-    pseudo_weight) as tensors"""
+def training_battles(pairs: dict, pseudo: dict | None, cfg: MatchupConfig, dev: str) -> Battles:
+    """labeled pairs (weight 1) and pseudo pairs (weight confidence * pseudo_weight), from dicts of
+    a, b, y (and w for pseudo pairs)"""
     pseudo = pseudo or dict(a=np.zeros(0, int), b=np.zeros(0, int), y=np.zeros(0), w=np.zeros(0))
     a, b = (torch.tensor(np.concatenate([pairs[k], pseudo[k]]), device=dev).long() for k in "ab")
-    y = torch.tensor(np.concatenate([pairs["y"], pseudo["y"]]).astype(np.float32), device=dev)
+    y = np.concatenate([pairs["y"], pseudo["y"]]).astype(np.float32)
     w = np.concatenate([np.ones(len(pairs["a"])), cfg.pseudo_weight * pseudo["w"].astype(np.float32)])
-    return a, b, y, torch.tensor(w.astype(np.float32), device=dev)
+    return Battles(a, b, torch.tensor(y, device=dev), torch.tensor(w.astype(np.float32), device=dev))
 
 
 def fit_table(
-    X: np.ndarray, PF: np.ndarray, pairs: dict, pseudo: dict | None, cfg: MatchupConfig | None = None
+    id_features: np.ndarray,
+    pair_features: np.ndarray,
+    pairs: dict,
+    pseudo: dict | None,
+    cfg: MatchupConfig | None = None,
 ) -> np.ndarray:
     """score table (N, N) from labeled pairs (a, b, y) and optional pseudo pairs (a, b, y, w)"""
     cfg = cfg or MatchupConfig()
     dev = device()
-    X, PF = torch.tensor(X, device=dev), torch.tensor(PF, device=dev)
-    A, B, Y, W = training_pairs(pairs, pseudo, cfg, dev)
+    id_features, pair_features = (
+        torch.tensor(id_features, device=dev),
+        torch.tensor(pair_features, device=dev),
+    )
+    battles = training_battles(pairs, pseudo, cfg, dev)
     T, seeds, t0 = 0, 0, time.time()
     for seed in range(cfg.seeds):
         elapsed = time.time() - t0
         if seeds and elapsed + elapsed / seeds > cfg.time_budget:
             break
-        T = T + train_one(X, PF, A, B, Y, W, seed, cfg)
+        T = T + train_one(id_features, pair_features, battles, seed, cfg)
         seeds += 1
     log.info(f"seeds used {seeds}, train time {time.time() - t0:.0f} s")
     T = T / seeds
@@ -289,7 +316,7 @@ def fit_table(
 def dex_of_anon(mapping: Path) -> np.ndarray:
     """Pokedex number per anonymous id (index 0 unused)"""
     m = np.load(mapping)
-    dex = np.zeros(N, int)
+    dex = np.zeros(N_IDS, int)
     dex[m["anon"]] = m["dex"]
     return dex
 
@@ -314,9 +341,9 @@ def matchup_command(
     lab = np.where(c["id1"] >= 0)[0]
     keep = ~np.isin(lab, np.load(split)["test_rows"]) if mode == "split" else np.ones(len(lab), bool)
     a, b, y = c["id1"][lab], c["id2"][lab], c["y"][lab]
-    X, PF = build_features(dex_of_anon(mapping))
+    id_features, pair_features = build_features(dex_of_anon(mapping))
     pseudo = dict(np.load(pseudo_pairs)) if pseudo_pairs else None
-    T = fit_table(X, PF, dict(a=a[keep], b=b[keep], y=y[keep]), pseudo)
+    T = fit_table(id_features, pair_features, dict(a=a[keep], b=b[keep], y=y[keep]), pseudo)
     np.save(out, T)
     if mode == "split":
         np.save(valrows_path(out), np.where(~keep)[0])
