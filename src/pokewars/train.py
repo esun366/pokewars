@@ -12,6 +12,7 @@ Recipes live in configs/*.toml; MODELS.md lists the runs behind the submitted en
 
 import copy
 import dataclasses
+import hashlib
 import json
 import logging
 import tomllib
@@ -192,14 +193,49 @@ def train(recipe: Recipe, data: Images, sources: Sources) -> torch.nn.Module:
     return ema.module
 
 
-def save_run(out: Path, model: torch.nn.Module, data: Images, recipe: Recipe, run: dict) -> None:
-    """model.pt, near16 probs of every cached image and the resolved settings"""
+DONE = "done"  # written last into a run directory, so an interrupted run never counts as finished
+
+
+def _sha256(path: Path | None) -> str:
+    return hashlib.sha256(Path(path).read_bytes()).hexdigest() if path else ""
+
+
+def provenance(recipe: Recipe, seed: int, full: bool, pseudo: Path | None, cache: Path) -> dict:
+    """the resolved recipe, the run's identity and a sha256 of every input file"""
+    settings = {k: str(v) if isinstance(v, Path) else v for k, v in dataclasses.asdict(recipe).items()}
+    inputs = dict(
+        cache=cache, split=SPLIT, pseudo=pseudo, masks=recipe.masks, mask_weights=recipe.mask_weights
+    )
+    inputs |= dict(mapping=recipe.mapping, trust=recipe.trust)
+    hashes = {f"sha256_{name}": _sha256(path) for name, path in inputs.items()}
+    return settings | dict(seed=seed, full=full, pseudo=str(pseudo or "")) | hashes
+
+
+def finished_run(out: Path, expected: dict) -> bool:
+    """True if `out` holds a finished run with exactly these settings and inputs; raises if it holds
+    a different or unfinished run, rather than silently reusing or overwriting it"""
+    if not out.exists():
+        return False
+    if not (out / DONE).exists():
+        raise RuntimeError(f"{out} has no completion marker (interrupted or older run): delete it to retrain")
+    with open(out / "config.toml", "rb") as f:
+        saved = tomllib.load(f)
+    changed = sorted(k for k in expected.keys() | saved.keys() if saved.get(k) != expected.get(k))
+    if changed:
+        raise RuntimeError(
+            f"{out} was trained with different {', '.join(changed)}: delete it or use another seed"
+        )
+    return True
+
+
+def save_run(out: Path, model: torch.nn.Module, data: Images, settings: dict) -> None:
+    """model.pt, near16 probs of every cached image, the provenance and the completion marker"""
     out.mkdir(parents=True, exist_ok=True)
     torch.save(model.state_dict(), out / "model.pt")
     P = predict_probs(model, data.imgs, np.arange(len(data.imgs))).half().numpy()
     np.savez(out / "probs.npz", P=P, hold_img=data.hold_img, hold_id=data.hold_id)
-    settings = {k: str(v) if isinstance(v, Path) else v for k, v in dataclasses.asdict(recipe).items()} | run
     (out / "config.toml").write_text("".join(f"{k} = {json.dumps(v)}\n" for k, v in settings.items()))
+    (out / DONE).touch()
     log.info(f"saved {out}")
 
 
@@ -215,15 +251,18 @@ def train_command(
 
     full: train on every labeled image (default: hold out the local test images).
     pseudo: npz of pseudo labels (img, id) from `pokewars labels`.
+    A finished run with the same settings and inputs is reused; a different one is an error.
     """
     torch.backends.cudnn.benchmark = True
     config = load_recipe(recipe)
     if epochs:
         config = dataclasses.replace(config, epochs=epochs)
+    out, settings = run_dir(recipe, seed, full), provenance(config, seed, full, pseudo, cache)
+    if finished_run(out, settings):
+        log.info(f"reusing {out}")
+        return out
     torch.manual_seed(seed)
     dev = device()
     data = load_images(load_cache(cache), full, pseudo, dev)
-    model = train(config, data, load_sources(config, dev))
-    out = run_dir(recipe, seed, full)
-    save_run(out, model, data, config, dict(seed=seed, full=full, pseudo=str(pseudo or "")))
+    save_run(out, train(config, data, load_sources(config, dev)), data, settings)
     return out

@@ -13,7 +13,7 @@ from typing import Annotated
 
 import typer
 
-from pokewars.data import load_cache, run_dir
+from pokewars.data import load_cache
 from pokewars.predict import ReservationSettings, evaluate, submit
 from pokewars.prep import build_cache
 from pokewars.train import train_command
@@ -34,10 +34,8 @@ def run_command(
         recipe, labels = Path(member["recipe"]), Path(member["labels"])
         for full, runs in ((False, split_runs), (True, full_runs)):
             seed = member["full_seed" if full else "split_seed"]
-            run = run_dir(recipe, seed, full)
-            if not (run / "probs.npz").exists():
-                train_command(recipe, seed, full=full, pseudo=labels, cache=cache)
-            runs.append(run)
+            # train_command reuses a finished run with the same inputs
+            runs.append(train_command(recipe, seed, full=full, pseudo=labels, cache=cache))
     c, settings = load_cache(cache), ReservationSettings(**cfg["reservation"])
     evaluate(Path(cfg["table_split"]), split_runs, c, settings)
     submit(Path(cfg["table_full"]), split_runs + full_runs, Path(cfg["submission"]), c, settings)

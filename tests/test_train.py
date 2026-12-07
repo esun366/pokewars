@@ -1,7 +1,23 @@
+import json
+
+import pytest
 import torch
 
 from pokewars.net import make_net
-from pokewars.train import Recipe, WeightAverage, make_optimizer
+from pokewars.train import DONE, Recipe, WeightAverage, finished_run, make_optimizer
+
+
+def test_finished_run_reuses_only_matching_finished_runs(tmp_path):
+    out, settings = tmp_path / "run", dict(seed=1, full=False, sha256_pseudo="ab", lr=0.002)
+    assert not finished_run(out, settings)
+    out.mkdir()
+    (out / "config.toml").write_text("".join(f"{k} = {json.dumps(v)}\n" for k, v in settings.items()))
+    with pytest.raises(RuntimeError, match="completion marker"):
+        finished_run(out, settings)
+    (out / DONE).touch()
+    assert finished_run(out, settings)
+    with pytest.raises(RuntimeError, match="sha256_pseudo"):
+        finished_run(out, settings | dict(sha256_pseudo="cd"))
 
 
 def recipe(optimizer: str) -> Recipe:
