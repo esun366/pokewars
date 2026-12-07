@@ -56,3 +56,12 @@ def test_observed_scores_pick_the_pair():
         probs([{1: 0.5, 3: 0.5}, {2: 0.5, 4: 0.5}]), [0], [1], table(p1_2=9.0, p3_4=1.0), NO_SEEN, [1.0]
     )
     assert tuple(res.pair[0]) == (3, 4)
+
+
+def test_a_row_without_a_legal_pair_keeps_its_unconstrained_weights(caplog):
+    # both candidates break a < b: (9, 2) and (9, 4); the row still gets their mean score
+    P = probs([{9: 1.0}, {2: 0.5, 4: 0.5}])
+    with caplog.at_level("INFO"):
+        res = soft_reserve(P, [0], [1], table(p9_2=8.0, p9_4=2.0), NO_SEEN, k=2)
+    np.testing.assert_allclose(res.pred, [5.0], atol=1e-4)
+    assert "kept unconstrained: 1" in caplog.text

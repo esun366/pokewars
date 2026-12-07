@@ -11,12 +11,15 @@ Every row's pairs follow the dataset's rules: first id < second id, and no pair 
 training row (each pair occurs once across train and test).
 """
 
+import logging
 from typing import NamedTuple
 
 import numpy as np
 import torch
 
 from pokewars.data import N_IDS
+
+log = logging.getLogger(__name__)
 
 
 def topk(P: np.ndarray, k: int = 20) -> tuple[torch.Tensor, torch.Tensor]:
@@ -47,12 +50,13 @@ def soft_reserve(
     """P: sharpened probs of every image; rows1, rows2: image index per row for every row that
     competes for pairs (local test rows, test rows, unlabeled training rows); T: score table on the
     compute device; seen: pairs of labeled training rows; y: observed score per row, nan if unknown.
-    Rows left with no allowed pair keep their unconstrained weights."""
+    Rows with no usable candidate keep their unconstrained weights (see _normalize)."""
     c = candidate_pairs(P, rows1, rows2, k, T.device)
     scores = T.flatten()[c.key]
     prior = c.joint * (c.key // N_IDS < c.key % N_IDS) * ~seen.flatten()[c.key]
     if y is not None:
         prior = prior * score_fit(scores, torch.as_tensor(y, dtype=torch.float32, device=T.device), sigma)
+    log.info(f"rows with no usable candidate pair, kept unconstrained: {int(_no_candidate(prior).sum())}")
     w = _normalize(prior, c.joint)
     for _ in range(rounds):
         w = _normalize(prior * chance_others_free(w, c.key), c.joint)
@@ -82,9 +86,18 @@ def score_fit(scores: torch.Tensor, y: torch.Tensor, sigma: float) -> torch.Tens
     return torch.where(torch.isnan(observed), torch.ones_like(scores), fit)
 
 
+def _no_candidate(w: torch.Tensor) -> torch.Tensor:
+    """(n, 1, 1) rows whose weights are all (near) zero"""
+    return w.sum((1, 2), keepdim=True) <= 1e-12
+
+
 def _normalize(w: torch.Tensor, joint: torch.Tensor) -> torch.Tensor:
-    total = w.sum((1, 2), keepdim=True)
-    return torch.where(total > 1e-12, w / total.clamp(min=1e-30), joint / joint.sum((1, 2), keepdim=True))
+    """weights summing to 1 per row. A row with no usable candidate (all 20 x 20 candidate pairs
+    break a < b or are labeled pairs, or none fits its observed score) keeps its unconstrained
+    `joint` weights, so it still gets an expected score instead of nothing; such rows are rare, and
+    the submitted scores were made this way"""
+    unconstrained = joint / joint.sum((1, 2), keepdim=True)
+    return torch.where(_no_candidate(w), unconstrained, w / w.sum((1, 2), keepdim=True).clamp(min=1e-30))
 
 
 def chance_others_free(w: torch.Tensor, key: torch.Tensor) -> torch.Tensor:
