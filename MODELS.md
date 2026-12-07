@@ -14,25 +14,30 @@ either alone (84.69 each); more seeds of the same ResNet recipe added only about
 
 ## Members
 
-| Run | Recipe | Seed | Data | Labels | Epochs | Original probs file |
-|---|---|---|---|---|---|---|
-| runs/level_resnet/221-split | level_resnet | 221 | split | pseudo_labels_r7.npz | 80 | probs_s221_split_lvdsplit_n16.npz |
-| runs/level_resnet/222-full | level_resnet | 222 | full | pseudo_labels_r7.npz | 80 | probs_s222_h0_lvdfull_n16.npz |
-| runs/convnext/271-split | convnext | 271 | split | pseudo_labels_r8.npz | 40 | probs_s271_split_cnxsplit.npz |
-| runs/convnext/272-full | convnext | 272 | full | pseudo_labels_r8.npz | 40 | probs_s272_h0_cnxfull.npz |
+The runs of the cleaned code (configs/final.toml), all on the round-9 pseudo labels:
+
+| Run | Recipe | Seed | Data | Labels | Epochs |
+|---|---|---|---|---|---|
+| runs/level_resnet/321-split | level_resnet | 321 | split | pseudo_labels_r9.npz | 80 |
+| runs/level_resnet/322-full | level_resnet | 322 | full | pseudo_labels_r9.npz | 80 |
+| runs/convnext/331-split | convnext | 331 | split | pseudo_labels_r9.npz | 40 |
+| runs/convnext/332-full | convnext | 332 | full | pseudo_labels_r9.npz | 40 |
 
 To add a member, append a `[[member]]` to configs/final.toml and a row here.
 
-Notes:
+The v16 build these replace came from the original scripts (`src/classify.py`, commit `f125a2a`),
+with the same recipes as environment settings (level-renderer ResNet `SYNTH=fable10_masks.npz
+HARD=fable10_maskw.npy RENDER=lv PHOTO=0 NOISE=0 LS=0 EMA=0.999 ROT=30 SCALE=0.08 WIDTH=2.0
+DEPTH=3`, 80 epochs; ConvNeXt the same plus `ARCH=cnx OPT=adamw LR=0.002 BS=256 WIDTH=1.5 ROT=25`,
+40 epochs): lvdsplit/lvdfull (seeds 221/222, round-7 labels, re-predicted with near16 views) and
+cnxsplit/cnxfull (271/272, round-8 labels). Through the cleaned code their probs give local 86.26
+with the old split table and 86.46 with the shipped one.
 
-- The original runs used `src/classify.py` (commit `f125a2a`) with environment settings:
-  level-renderer ResNet `SYNTH=fable10_masks.npz HARD=fable10_maskw.npy RENDER=lv PHOTO=0
-  NOISE=0 LS=0 EMA=0.999 ROT=30 SCALE=0.08 WIDTH=2.0 DEPTH=3`, 80 epochs; ConvNeXt the same plus
-  `ARCH=cnx OPT=adamw LR=0.002 BS=256 WIDTH=1.5 ROT=25`, 40 epochs. configs/level_resnet.toml
-  and configs/convnext.toml hold these values. The four runs are being retrained with the cleaned
-  code (README.md, "Changes from the original code").
-- lvdsplit and lvdfull predated near16 at training time; their `_n16` files were re-predicted
-  with the near16 views afterwards. `pokewars train` writes near16 probs directly.
-- `render.LEVELS` holds the per-level occlusion settings introduced after lvd. Whether lvd was
-  trained with them or with the earlier single setting (rate 0.4, half sides 1.5 to 4.5 px at
-  every level) is to confirm.
+## Score tables
+
+`artifacts/table_split.npy` and `artifacts/table_full.npy` were fitted by `pokewars matchup split`
+and `full` on the labeled pairs plus `artifacts/pseudo_pairs_split.npz` and
+`artifacts/pseudo_pairs_full.npz`. Those pairs came from `pokewars pseudo-pairs` with the probs of
+two earlier ResNets (cls_s191_split_locfit2 and cls_s192_split_locfit2b, near16 views) and the
+previous tables (T_split_hc, T_full_hc), so they are shipped inputs and cannot be regenerated bit
+for bit. True-id RMSE of the split table on the local test rows: 0.1933 (previous table 0.2193).

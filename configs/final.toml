@@ -12,12 +12,12 @@ sigma = 1.0
 
 [[member]]
 recipe = "configs/level_resnet.toml"
-split_seed = 221
-full_seed = 222
-labels = "artifacts/pseudo_labels_r7.npz"
+split_seed = 321
+full_seed = 322
+labels = "artifacts/pseudo_labels_r9.npz"
 
 [[member]]
 recipe = "configs/convnext.toml"
-split_seed = 271
-full_seed = 272
-labels = "artifacts/pseudo_labels_r8.npz"
+split_seed = 331
+full_seed = 332
+labels = "artifacts/pseudo_labels_r9.npz"
