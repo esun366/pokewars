@@ -4,7 +4,7 @@ Why: test rows hold pairs never seen in training, so their scores must be predic
 is known about each Pokemon. Through the id -> Pokedex map (mapping.py) the model sees real
 types, base stats, movesets and abilities; a per-id strength model alone is useless (RMSE 3.6)
 and this one reaches RMSE 0.22 with true ids (0.19 when refit on refreshed pseudo pairs, as the
-shipped tables are). Its design was found by an automated search over model variants.
+precomputed tables are). Its design was found by an automated search over model variants.
 
 logit(a, b) = g(a, b) - g(b, a) + s_a - s_b + U_a.V_b - U_b.V_a, antisymmetric by construction.
 g = MLP([h_a, h_b, P_ab, P_ba]); h = encoder(per-Pokemon features: stats, types, learnset
@@ -13,8 +13,10 @@ level-50 damage model (best move per class with same-type bonus, type effectiven
 accuracy, fraction of HP per hit, priority hits, speed order). Weighted binary cross-entropy on
 y/10, pseudo pairs (`pokewars pseudo-pairs`) weighted by w * pseudo_weight; mean of seeds.
 
-`pokewars matchup split` fits on labeled rows outside the local test split (table_split.npy, for
-`evaluate`); `pokewars matchup full` fits on all labeled rows (table_full.npy, for `submit`).
+`pokewars matchup split artifacts/table_split.npy --pseudo-pairs artifacts/pseudo_pairs_split.npz`
+fits on labeled rows outside the local test split (for `evaluate`);
+`pokewars matchup full artifacts/table_full.npy --pseudo-pairs artifacts/pseudo_pairs_full.npz`
+fits on all labeled rows (for `submit`).
 """
 
 import dataclasses

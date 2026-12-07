@@ -2,10 +2,10 @@
 
 Why: a row's score is fixed by its pair of identities, so the pipeline needs P(id | image) for
 every image. A run trains on the real labeled images (minus the local test images unless
-`--full`), pseudo-labeled test and unlabeled images (`pokewars labels`; each round of labels
-added about +1 to +2 points of top-1) and, in every batch, as many synthetic renders of the
-source silhouettes (render.py). It writes the averaged weights (model.pt), near16 probs for every
-cached image (probs.npz) and the resolved settings (config.toml) to runs/<recipe>/<seed>-<split|full>/.
+`--full`), pseudo-labeled test and unlabeled images (`pokewars labels`) and, in every batch, as
+many synthetic renders of the source silhouettes (render.py). It writes the averaged weights
+(model.pt), 16-view probabilities for every cached image (probs.npz) and the resolved settings
+(config.toml) to runs/<recipe>/<seed>-<split|full>/.
 
 Recipes live in configs/*.toml; configs/final.toml lists the runs behind the submitted ensemble.
 """
@@ -44,7 +44,7 @@ log = logging.getLogger(__name__)
 
 @dataclasses.dataclass(frozen=True)
 class Recipe:
-    """one training recipe; configs/*.toml set every field without a default"""
+    """One training recipe, loaded from configs/*.toml."""
 
     epochs: int
     arch: str  # "resnet" or "cnx"
@@ -195,7 +195,7 @@ def train_command(
 
     full: train on every labeled image (default: hold out the local test images).
     pseudo: npz of pseudo labels (img, id) from `pokewars labels`.
-    Writes model.pt, near16 probs of every cached image (probs.npz) and the settings (config.toml).
+    Writes model.pt, 16-view probabilities of every cached image (probs.npz) and the settings (config.toml).
     """
     out = run_dir(recipe, seed, full)
     if out.exists():

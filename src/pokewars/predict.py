@@ -7,9 +7,9 @@ Rows compete for pairs in soft_reserve.py.
 - `evaluate`: local score on the split table's held-out rows (their pairs are left out of the
   seen mask, as the table never trained on them).
 - `labels`: pseudo labels for test and unlabeled training images from their row's pair
-  posterior (round 6 on; a row's other image and the pair rules sharpen an image's label).
+  posterior (a row's other image and the pair rules sharpen an image's label).
 - `pseudo-pairs`: the most likely pair of each unlabeled training row, extra training data for
-  the matchup model (its RMSE with true ids went from 0.52 to 0.46 with them).
+  the matchup model.
 - `submit`: the Kaggle file, from the split and full-data runs together.
 """
 
@@ -95,7 +95,7 @@ def pseudo_pairs_command(table: Path, out: Path, runs: list[Path], cache: Path =
 
     Keeps a row if its pair has confidence above MIN_PAIR_CONFIDENCE and no other unlabeled row, of
     any confidence, has the same most likely pair (a pair occurs once, so any second claim makes
-    both doubtful). The shipped pairs were made this way.
+    both doubtful). The precomputed pairs were made this way.
     """
     c = load_cache(cache)
     res = reserve_rows(runs, table, c, local_test=False)

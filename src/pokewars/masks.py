@@ -9,7 +9,7 @@ files are not sources (a classifier trained on real images recognizes renders of
 Adding the forms and equal render shares per species raised a fine-tuned model from 95.89% to
 96.05%.
 
-One-time setup (`pokewars setup masks`): the outputs are shipped in artifacts/.
+One-time setup (`pokewars setup masks`): the outputs are precomputed inputs in artifacts/.
 
 Each mask file holds `mask` (n, RENDER_SIZE, RENDER_SIZE) uint8 alpha cropped to the silhouette
 and padded square, `dex0` (Pokedex number - 1), `source` and `name`.

@@ -6,9 +6,9 @@ held-out top-1 with the level renderer) with a ConvNeXt (98.1%; it needs AdamW, 
 its 1e-6 layer scales never move); they make different errors. Both keep a stride-1 3x3 stem,
 since the inputs are only 32x32 (timm's models downsample 4x in the stem).
 
-Why near16 views: the mean of class probabilities over 16 near-identity views (flips x small
-turns, zoom-out, light blur, lower contrast) gives +0.3 to +0.6 top-1 per model and +1.2 local
-score on a 7-model ensemble; wider rotations hurt.
+Why 16-view test-time augmentation: the mean of class probabilities over 16 near-identity views
+(flips x small turns, zoom-out, light blur, lower contrast) gives +0.3 to +0.6 top-1 per model;
+wider rotations hurt.
 
 Module attribute names (b, sc, f, g) are part of the saved checkpoints' keys.
 """
@@ -89,7 +89,7 @@ def make_resnet(n_out: int, width: float, drop: float, depth: int) -> nn.Sequent
     for cout, stride in zip(dims, (1, 2, 2, 2), strict=True):
         layers += [Res(cin, cout, stride)] + [Res(cout, cout, 1) for _ in range(depth - 1)]
         cin = cout
-    # the stem is built after the stages to keep the init RNG order (golden outputs)
+    # build the stem last to keep the initialization order of the submitted models
     stem = [nn.Conv2d(1, dims[0], 3, 1, 1, bias=False), nn.BatchNorm2d(dims[0]), nn.GELU()]
     head = [nn.AdaptiveAvgPool2d(1), nn.Flatten(), nn.Dropout(drop), nn.Linear(dims[-1], n_out)]
     return nn.Sequential(*stem, *layers, *head)
@@ -152,8 +152,8 @@ def _contrast(x, gain):
 
 
 def tta_views(x: torch.Tensor) -> list[torch.Tensor]:
-    """the near16 view set: both mirror states x {identity, +-10 deg, zoom 0.9, blur sigma 0.6,
-    contrast x0.8, +-15 deg with zoom 0.9}"""
+    """the 16 test-time augmentation views: both mirror states x {identity, +-10 deg, zoom 0.9,
+    blur sigma 0.6, contrast x0.8, +-15 deg with zoom 0.9}"""
     views = []
     for v in (x, x.flip(3)):
         blur = gaussian_blur2d(v, (5, 5), (0.6, 0.6), border_type="replicate")
@@ -164,7 +164,8 @@ def tta_views(x: torch.Tensor) -> list[torch.Tensor]:
 
 @torch.no_grad()
 def predict_probs(model: nn.Module, imgs: torch.Tensor, index: np.ndarray, batch: int = 4096) -> torch.Tensor:
-    """mean class probabilities over the near16 views for imgs[index] (uint8, on the model's device)"""
+    """mean class probabilities over the 16 test-time augmentation views for imgs[index] (uint8, on
+    the model's device)"""
     model.eval()
     dev = next(model.parameters()).device
     out = []

@@ -7,12 +7,12 @@ and the synthetic renders of real silhouettes need an anonymous id as their labe
 How: a dex classifier trained only on noisy textured renders of PokeAPI sprites scores every
 labeled real image; each anonymous id's mean log-probability over its images gives a 1,025 x
 1,025 score matrix, solved as an assignment problem (each dex used once). An independent template
-matcher (an earlier script; its output ships as mapping_templates.npz) agrees on all 649 ids where
-both are confident.
+matcher (an earlier script; its output is the precomputed input mapping_templates.npz) agrees on all
+649 ids where both are confident.
 Writes mapping.npz: anon, dex, S (the score matrix).
 
-One-time setup (`pokewars setup map-ids`, `pokewars setup trust`): both outputs are shipped in
-artifacts/, so a reader of the main pipeline can skip this module.
+One-time setup (`pokewars setup map-ids`, `pokewars setup trust`): both outputs are precomputed
+inputs in artifacts/, so a reader of the main pipeline can skip this module.
 """
 
 import logging
@@ -149,7 +149,7 @@ def trust_command(out: Path = TRUST) -> None:
     """Write the Pokedex numbers whose mapping is trusted enough to render.
 
     Trusted: the assignment matches the id's own best dex (1,017 ids), or the template matcher's
-    independent mapping (shipped as mapping_templates.npz) agrees with
+    independent mapping (the precomputed input mapping_templates.npz) agrees with
     it (3 more; 1,020 in all).
     """
     m = np.load(MAPPING)

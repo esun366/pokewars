@@ -33,13 +33,13 @@ all labeled data; the submission averages all 10.
 | `src/pokewars/matchup.py` | the matchup model and its score table |
 | `src/pokewars/soft_reserve.py` | soft pair reservation |
 | `src/pokewars/predict.py` | local score, pseudo labels, pseudo pairs, the Kaggle file |
-| `src/pokewars/pipeline.py`, `cli.py` | the `pokewars` command; `pokewars run` does everything |
+| `src/pokewars/pipeline.py`, `cli.py` | the `pokewars` command; `pokewars run` runs the final stages (cache, train every run, local score, submission) from the precomputed inputs named by the config |
 | `src/pokewars/data.py` | shared paths and helpers |
 | `configs/level_resnet.toml`, `convnext.toml` | the two training recipes |
 | `configs/final.toml` | the submitted ensemble: recipes, seeds, labels, score tables |
 | `pyproject.toml` | dependencies and the `pokewars` command |
 
-Every module opens with a docstring saying what it does and why.
+Every module opens with a docstring describing its role.
 
 ## Running
 
@@ -47,9 +47,19 @@ Every module opens with a docstring saying what it does and why.
 
     pokewars run configs/final.toml
 
-It needs the course data in `data/`, the PokeAPI tables in `ext/`, and the precomputed inputs in
-`artifacts/` (id mapping, source masks, score tables, pseudo labels and pairs). Those inputs are
-not part of this upload: they are data, produced once by earlier versions of this code.
+It needs the course data in `data/`, the PokeAPI tables in `ext/`, and these precomputed inputs in
+`artifacts/`:
+
+- `split.npz` (local test split)
+- `mapping.npz` (id mapping)
+- `trust.npz` (trust set)
+- `source_masks.npz` and its weights `source_mask_weights.npy` (source masks)
+- `table_split.npy`, `table_full.npy` (score tables)
+- `pseudo_labels_r9.npz` (pseudo labels)
+
+Those inputs are not part of this upload: they are data, produced once by earlier versions of this
+code. Pseudo pairs are an intermediate used only to rebuild the score tables. Rebuilding the trust
+set and source masks also needs `artifacts/mapping_templates.npz` and `artifacts/form_urls.tsv`.
 
 ## External data
 
