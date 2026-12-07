@@ -29,6 +29,8 @@ os.chdir(REPO)  # artifacts/ and data/ are relative to the repo root
 
 from pokewars import data, matchup, net, predict, render, train  # noqa: E402
 
+print("pokewars from", Path(data.__file__).parent, flush=True)
+
 torch.use_deterministic_algorithms(True)
 torch.set_num_threads(4)
 
@@ -37,7 +39,8 @@ def prediction(out: dict) -> None:
     """per-row soft-reservation predictions, the submission csv, pseudo pairs and labels"""
     cache = data.load_cache(CACHE)
     split, full = [RUNS / "lvd", RUNS / "cnx"], [RUNS / "lvdfull", RUNS / "cnxfull"]
-    local = predict.reserve_rows(split, REPO / "artifacts/table_split.npy", cache, True)
+    settings = [predict.ReservationSettings()] if hasattr(predict, "ReservationSettings") else []  # c2d9d8a
+    local = predict.reserve_rows(split, REPO / "artifacts/table_split.npy", cache, True, *settings)
     out["local_pred"], out["local_pair"] = local.pred, local.pair
     with tempfile.TemporaryDirectory() as tmp:
         csv = Path(tmp) / "submission.csv"
@@ -77,7 +80,10 @@ def training(out: dict) -> None:
             text = (REPO / "configs" / f"{name}.toml").read_text()
             text = text.replace("width = 2.0", "width = 0.25").replace("width = 1.5", "width = 0.25")
             text = text.replace("epochs = 80", "epochs = 2").replace("epochs = 40", "epochs = 2")
-            text = text.replace("label_smoothing = 0.0\n", "")  # dropped after c2d9d8a; it was 0
+            if "label_smoothing" not in train.Recipe.__dataclass_fields__:  # dropped after c2d9d8a; it was 0
+                text = text.replace("label_smoothing = 0.0\n", "")
+            elif "label_smoothing" not in text:
+                text += "\nlabel_smoothing = 0.0"
             (tmp / f"{name}.toml").write_text(text + "\n")
             os.chdir(tmp)
             run = train.train_command(tmp / f"{name}.toml", 7, full=True, cache=tmp / "cache.npz")
