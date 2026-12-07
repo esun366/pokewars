@@ -4,8 +4,9 @@
 never touch the image files again. Rows refer to images by index into that array.
 
 `split` makes a local test set that mimics Kaggle (split.npz): 8,000 labeled rows whose images the
-classifiers never train on and whose pairs the matchup model never trains on. Every local number
-in EXPERIMENTS.md is on it; local scores run about 1.7 points above Kaggle.
+classifiers never train on and whose pairs the matchup model never trains on. Every local score
+is on it; local scores ran 1.5 to 3 points above Kaggle, as choices tuned on these rows fit
+their noise.
 """
 
 import logging

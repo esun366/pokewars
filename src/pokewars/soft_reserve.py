@@ -4,7 +4,7 @@ Why: each ordered pair occurs at most once across train and test, so a pair that
 with high confidence is unlikely to be held by any other row. Each row's weight on a pair is
 multiplied by the chance that no other row owns it, prod over other rows of (1 - p_other(pair)),
 iterated for a few rounds. Cross-row reservation took the local score from 74.3 to 77.6, and this
-soft version beats the hard one (claim a pair above 0.97 confidence) by 0.3 (EXPERIMENTS.md).
+soft version beats the hard one (claim a pair above 0.97 confidence) by 0.3.
 Unlabeled training rows take part with their observed score, which sharpens their own pair.
 
 Every row's pairs follow the dataset's rules: first id < second id, and no pair of a labeled

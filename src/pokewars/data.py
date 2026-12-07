@@ -24,7 +24,7 @@ EXT_DIR = Path(os.environ.get("POKEWARS_EXT", "ext"))  # PokeAPI csvs and sprite
 ARTIFACTS = Path("artifacts")
 SPLIT = ARTIFACTS / "split.npz"  # pokewars setup split
 MAPPING = ARTIFACTS / "mapping.npz"  # pokewars setup map-ids
-MAPPING_TEMPLATES = ARTIFACTS / "mapping_templates.npz"  # experiments/map2_match.py
+MAPPING_TEMPLATES = ARTIFACTS / "mapping_templates.npz"  # shipped: from an earlier template matcher
 TRUST = ARTIFACTS / "trust.npz"  # pokewars setup trust
 MASKS = ARTIFACTS / "source_masks.npz"  # pokewars setup masks
 MASK_WEIGHTS = ARTIFACTS / "source_mask_weights.npy"  # pokewars setup masks
@@ -66,7 +66,7 @@ def run_dir(recipe: Path, seed: int, full: bool) -> Path:
 
 def load_probs(runs: list[Path], sharp: float = 2.0) -> np.ndarray:
     """equal-weight mean of the runs' probs (equal weights beat hand-tuned ones by 0.3), raised to
-    `sharp` and renormalised per image (power 2 was best on the local test, fableB_notes.md)"""
+    `sharp` and renormalised per image (power 2 was best on the local test)"""
     total = sum(np.load(Path(run) / "probs.npz")["P"].astype(np.float32) for run in runs) / len(runs)
     total = total**sharp
     return total / total.sum(1, keepdims=True)

@@ -4,13 +4,15 @@ The organizers made the dataset images by degrading PokeAPI artwork silhouettes.
 images from the same silhouettes (render.py) gives the classifiers unlimited extra training data.
 The sources are official artwork, HOME renders, HOME female renders and every alternate form
 (megas, gmax, regional forms, labeled as the base species); front sprites and the named variant
-files are not sources (experiments/notes/fable10_notes.md). Adding the forms and equal render
-shares per species raised a fine-tuned model from 95.89% to 96.05% (forms A/B in those notes).
+files are not sources (a classifier trained on real images recognizes renders of true sources
+96% of the time, of non-sources about half as often).
+Adding the forms and equal render shares per species raised a fine-tuned model from 95.89% to
+96.05%.
 
 One-time setup (`pokewars setup masks`): the outputs are shipped in artifacts/.
 
 Each mask file holds `mask` (n, RENDER_SIZE, RENDER_SIZE) uint8 alpha cropped to the silhouette
-and padded square, `dex0` (Pokedex number - 1) and `source`.
+and padded square, `dex0` (Pokedex number - 1), `source` and `name`.
 """
 
 import logging

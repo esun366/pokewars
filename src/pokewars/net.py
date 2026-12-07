@@ -8,7 +8,7 @@ since the inputs are only 32x32 (timm's models downsample 4x in the stem).
 
 Why near16 views: the mean of class probabilities over 16 near-identity views (flips x small
 turns, zoom-out, light blur, lower contrast) gives +0.3 to +0.6 top-1 per model and +1.2 local
-score on a 7-model ensemble; wider rotations hurt (experiments/notes/fableB_notes.md).
+score on a 7-model ensemble; wider rotations hurt.
 
 Module attribute names (b, sc, f, g) are part of the saved checkpoints' keys.
 """

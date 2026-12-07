@@ -1,13 +1,14 @@
 """Map the 1,025 anonymous ids to real Pokedex numbers.
 
 Why: the anonymous ids are the real species, and the map unlocks two things. The matchup model
-uses real types, stats, movesets and abilities (RMSE with true ids 0.74 -> 0.22, EXPERIMENTS.md),
+uses real types, stats, movesets and abilities (RMSE with true ids 0.74 -> about 0.2),
 and the synthetic renders of real silhouettes need an anonymous id as their label.
 
 How: a dex classifier trained only on noisy textured renders of PokeAPI sprites scores every
 labeled real image; each anonymous id's mean log-probability over its images gives a 1,025 x
 1,025 score matrix, solved as an assignment problem (each dex used once). An independent template
-matcher (experiments/map2_*.py) agrees on all 649 ids where both are confident.
+matcher (an earlier script; its output ships as mapping_templates.npz) agrees on all 649 ids where
+both are confident.
 Writes mapping.npz: anon, dex, S (the score matrix).
 
 One-time setup (`pokewars setup map-ids`, `pokewars setup trust`): both outputs are shipped in
@@ -148,7 +149,7 @@ def trust_command(out: Path = TRUST) -> None:
     """Write the Pokedex numbers whose mapping is trusted enough to render.
 
     Trusted: the assignment matches the id's own best dex (1,017 ids), or the template matcher's
-    independent mapping (experiments/map2_match.py, shipped as mapping_templates.npz) agrees with
+    independent mapping (shipped as mapping_templates.npz) agrees with
     it (3 more; 1,020 in all).
     """
     m = np.load(MAPPING)

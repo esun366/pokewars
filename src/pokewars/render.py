@@ -4,12 +4,12 @@ Why: the classifiers see only about 67 real images per species, and the renders 
 pose and noise variety for every species. The renderer copies the organizers' degradation
 recipe ("mirroring, rotation, scaling, cropping, bounded occlusion, background shading, blur,
 contrast changes, noise, 32x32 grayscale"), with every range measured on real images by
-inverse rendering (experiments/notes/fable10_notes.md).
+inverse rendering (fitting each real image with its true silhouette).
 
 The real generator has three difficulty levels that make rotation (to +-90 deg), blur, contrast,
 shift, size, noise, specks and occlusion harder together, and `render_levels` copies that. Over
-the earlier renderer with independent ranges (experiments/legacy/fable9_render.py) it took a
-single model from 96.6% to 97.4% held-out top-1.
+an earlier renderer that drew each setting independently, it took a single model from 96.6% to
+97.4% held-out top-1.
 
 render_levels: pick masks -> sample each image's level settings -> warp -> occlude -> shade ->
 blur -> noise -> specks.

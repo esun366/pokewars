@@ -9,7 +9,7 @@ Rows compete for pairs in soft_reserve.py.
 - `labels`: pseudo labels for test and unlabeled training images from their row's pair
   posterior (round 6 on; a row's other image and the pair rules sharpen an image's label).
 - `pseudo-pairs`: the most likely pair of each unlabeled training row, extra training data for
-  the matchup model (its RMSE with true ids went from 0.52 to 0.46 with them, EXPERIMENTS.md).
+  the matchup model (its RMSE with true ids went from 0.52 to 0.46 with them).
 - `submit`: the Kaggle file, from the split and full-data runs together.
 """
 

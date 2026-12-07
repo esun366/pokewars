@@ -3,8 +3,8 @@
 Why: test rows hold pairs never seen in training, so their scores must be predicted from what
 is known about each Pokemon. Through the id -> Pokedex map (mapping.py) the model sees real
 types, base stats, movesets and abilities; a per-id strength model alone is useless (RMSE 3.6)
-and this one reaches RMSE 0.22 with true ids (EXPERIMENTS.md). It was found by a hillclimb
-search (hc/problems/matchup).
+and this one reaches RMSE 0.22 with true ids (0.19 when refit on refreshed pseudo pairs, as the
+shipped tables are). Its design was found by an automated search over model variants.
 
 logit(a, b) = g(a, b) - g(b, a) + s_a - s_b + U_a.V_b - U_b.V_a, antisymmetric by construction.
 g = MLP([h_a, h_b, P_ab, P_ba]); h = encoder(per-Pokemon features: stats, types, learnset
@@ -34,7 +34,7 @@ log = logging.getLogger(__name__)
 
 @dataclasses.dataclass(frozen=True)
 class MatchupConfig:
-    """the hillclimb's best settings"""
+    """the best settings the search found"""
 
     hidden: int = 1024
     epochs: int = 100
