@@ -31,6 +31,7 @@ extend-exclude = ["experiments", "hc"]
 [tool.ruff.lint]
 select = ["E", "F", "I", "UP", "B", "SIM", "T20"]
 ignore = ["E741"]
+per-file-ignores = { "tests/golden.py" = ["T201"] }  # a script that reports to the terminal
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

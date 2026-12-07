@@ -117,12 +117,12 @@ def normalize(x: torch.Tensor) -> torch.Tensor:
 MAX_SHIFT = 0.15  # affine-grid units (the image spans 2): 2.4 px on a 32 px image
 
 
-def random_affine(n: int, rot: float, scale: float, flip_p: float, device) -> torch.Tensor:
-    """(n, 2, 3) affine-grid matrices: mirror with chance flip_p, rotation uniform in +-rot degrees,
+def random_affine(n: int, rot: float, scale: float, device) -> torch.Tensor:
+    """(n, 2, 3) affine-grid matrices: mirror half of the images, rotation uniform in +-rot degrees,
     zoom log-uniform in exp(+-scale), shift uniform in +-MAX_SHIFT"""
     angle = (torch.rand(n, device=device) * 2 - 1) * np.pi * rot / 180
     zoom = torch.exp((torch.rand(n, device=device) * 2 - 1) * scale)
-    flip = torch.where(torch.rand(n, device=device) < flip_p, -1.0, 1.0)
+    flip = torch.where(torch.rand(n, device=device) < 0.5, -1.0, 1.0)
     cos, sin = torch.cos(angle) / zoom, torch.sin(angle) / zoom
     shift_x, shift_y = ((torch.rand(n, device=device) - 0.5) * 2 * MAX_SHIFT for _ in range(2))
     row_x = torch.stack([cos * flip, -sin, shift_x], 1)
@@ -130,10 +130,10 @@ def random_affine(n: int, rot: float, scale: float, flip_p: float, device) -> to
     return torch.stack([row_x, row_y], 1)
 
 
-def augment(x: torch.Tensor, rot: float, scale: float, flip_p: float = 0.5) -> torch.Tensor:
+def augment(x: torch.Tensor, rot: float, scale: float) -> torch.Tensor:
     """training augmentation of normalised images (n, 1, 32, 32) by random_affine; uncovered
     pixels get PAD"""
-    grid = F.affine_grid(random_affine(len(x), rot, scale, flip_p, x.device), x.shape, align_corners=False)
+    grid = F.affine_grid(random_affine(len(x), rot, scale, x.device), x.shape, align_corners=False)
     return F.grid_sample(x - PAD, grid, padding_mode="zeros", align_corners=False) + PAD
 
 

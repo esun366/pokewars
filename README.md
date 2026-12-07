@@ -80,8 +80,8 @@ uv run pytest -q                           # tests
 ```
 
 Seeds are fixed, but training enables the cuDNN autotuner, so a rerun is close to, not bit-for-bit
-equal to, an earlier run. A run directory records its recipe and a sha256 of every input, and
-`train` and `run` reuse it only when those match.
+equal to, an earlier run. `train` never overwrites a run directory; its config.toml records the
+recipe, seed and pseudo labels the run used.
 
 Single steps, for partial runs:
 

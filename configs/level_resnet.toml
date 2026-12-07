@@ -9,7 +9,6 @@ optimizer = "sgd"
 lr = 0.2
 weight_decay = 5e-4
 batch_size = 512
-label_smoothing = 0.0
 ema = 0.999
 rot = 30.0
 scale = 0.08

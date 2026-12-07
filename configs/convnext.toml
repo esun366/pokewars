@@ -8,7 +8,6 @@ optimizer = "adamw"
 lr = 0.002
 weight_decay = 0.05
 batch_size = 256
-label_smoothing = 0.0
 ema = 0.999
 rot = 25.0
 scale = 0.08

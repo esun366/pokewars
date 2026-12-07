@@ -1,5 +1,5 @@
-"""The whole pipeline from one config (configs/final.toml): cache the images, train every run the
-ensemble needs that does not exist yet, print the local score and write the submission.
+"""The whole pipeline from one config (configs/final.toml): cache the images, train every run of
+the ensemble, print the local score and write the submission.
 
 The id mapping, source masks, score tables and pseudo labels are shipped inputs (artifacts/);
 `pokewars setup ...`, `pokewars matchup`, `pokewars pseudo-pairs` and `pokewars labels` rebuild
@@ -24,7 +24,7 @@ log = logging.getLogger(__name__)
 def run_command(
     config: Annotated[Path, typer.Argument()] = Path("configs/final.toml"), cache: Path = Path("cache.npz")
 ) -> None:
-    """Train the ensemble's missing runs, then print the local score and write the submission."""
+    """Train every run of the ensemble, then print the local score and write the submission."""
     with open(config, "rb") as f:
         cfg = tomllib.load(f)
     if not cache.exists():
@@ -34,7 +34,6 @@ def run_command(
         recipe, labels = Path(member["recipe"]), Path(member["labels"])
         for full, runs in ((False, split_runs), (True, full_runs)):
             seed = member["full_seed" if full else "split_seed"]
-            # train_command reuses a finished run with the same inputs
             runs.append(train_command(recipe, seed, full=full, pseudo=labels, cache=cache))
     c, settings = load_cache(cache), ReservationSettings(**cfg["reservation"])
     evaluate(Path(cfg["table_split"]), split_runs, c, settings)

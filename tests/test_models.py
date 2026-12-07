@@ -53,7 +53,7 @@ def test_augment_keeps_shape_and_pads_with_background():
 
 def test_random_affine_ranges():
     torch.manual_seed(0)
-    theta = random_affine(20000, rot=30.0, scale=0.08, flip_p=0.5, device="cpu")
+    theta = random_affine(20000, rot=30.0, scale=0.08, device="cpu")
     shift = theta[:, :, 2].abs()
     assert shift.max() <= MAX_SHIFT and shift.max() > 0.95 * MAX_SHIFT
     log_zoom = -0.5 * torch.log(torch.linalg.det(theta[:, :, :2]).abs())  # |det| = 1 / zoom^2

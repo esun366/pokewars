@@ -3,7 +3,7 @@
 Four classifiers from two recipes, each recipe run as a pair: a split run (local test images
 held out, used for the local score) and a full-data run. The submission averages all four; the
 local score uses the two split runs. configs/final.toml lists them, and
-`pokewars run configs/final.toml` trains the missing runs and builds the submission.
+`pokewars run configs/final.toml` trains them and builds the submission.
 
 Why these two recipes: the level-renderer ResNet reaches 97.4 to 97.6% held-out top-1 and the
 ConvNeXt 98.1%, far above every older recipe. Dropping all older, weaker members raised the

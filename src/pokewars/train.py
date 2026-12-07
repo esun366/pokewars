@@ -12,7 +12,6 @@ Recipes live in configs/*.toml; MODELS.md lists the runs behind the submitted en
 
 import copy
 import dataclasses
-import hashlib
 import json
 import logging
 import tomllib
@@ -55,16 +54,10 @@ class Recipe:
     lr: float  # peak of the one-cycle schedule
     weight_decay: float
     batch_size: int  # real images per batch; as many renders are added
-    label_smoothing: float
     ema: float  # decay of the weight average used for prediction and saving
     rot: float  # real-image augmentation: max rotation in degrees
     scale: float  # real-image augmentation: log-range of zoom
     depth: int = 2  # resnet blocks per stage (unused by cnx)
-    flip: float = 0.5  # real-image augmentation: mirror probability
-    masks: Path = MASKS  # source silhouettes (masks.py)
-    mask_weights: Path = MASK_WEIGHTS  # per-mask render weights (masks.py)
-    mapping: Path = MAPPING  # anonymous id <-> Pokedex number (mapping.py)
-    trust: Path = TRUST  # Pokedex numbers whose mapping is trusted; only these are rendered
 
 
 def load_recipe(path: Path) -> Recipe:
@@ -109,14 +102,14 @@ def load_images(cache: dict, full: bool, pseudo: Path | None, dev: str) -> Image
     return Images(imgs, train_img, train_id, lab_img[held], lab_id[held])
 
 
-def load_sources(recipe: Recipe, dev: str) -> Sources:
+def load_sources(dev: str) -> Sources:
     """only trusted species are rendered, so a wrong mapping cannot fight the real labels"""
-    masks, dex0 = load_masks(recipe.masks, dev)
-    mapping = np.load(recipe.mapping)
+    masks, dex0 = load_masks(MASKS, dev)
+    mapping = np.load(MAPPING)
     dex_to_anon = np.zeros(N_SPECIES, int)  # indexed by dex - 1
     dex_to_anon[mapping["dex"] - 1] = mapping["anon"]
-    trusted = torch.tensor(np.isin(dex0.cpu().numpy() + 1, np.load(recipe.trust)["dex"]), device=dev)
-    weights = torch.tensor(np.load(recipe.mask_weights), device=dev).float()[trusted]
+    trusted = torch.tensor(np.isin(dex0.cpu().numpy() + 1, np.load(TRUST)["dex"]), device=dev)
+    weights = torch.tensor(np.load(MASK_WEIGHTS), device=dev).float()[trusted]
     log.info(f"synthetic sources {trusted.sum().item()}")
     return Sources(masks[trusted], torch.tensor(dex_to_anon, device=dev)[dex0[trusted]], weights)
 
@@ -151,13 +144,12 @@ def make_optimizer(net: torch.nn.Module, recipe: Recipe) -> torch.optim.Optimize
     raise ValueError(f"unknown optimizer {recipe.optimizer!r}")
 
 
-def batch_loss(net, x: torch.Tensor, ids: torch.Tensor, sources: Sources, recipe: Recipe) -> torch.Tensor:
+def batch_loss(net, x: torch.Tensor, ids: torch.Tensor, sources: Sources) -> torch.Tensor:
     """cross-entropy on augmented real images plus as many fresh renders"""
     with torch.autocast(x.device.type, torch.bfloat16):  # the renders are drawn under autocast too
         renders, rows = render_levels(sources.masks, len(x), sources.weights)
         x = torch.cat([x, normalize(renders * GRAY)]).to(memory_format=torch.channels_last)
-        ids = torch.cat([ids, sources.ids[rows]])
-        return F.cross_entropy(net(x), ids, label_smoothing=recipe.label_smoothing)
+        return F.cross_entropy(net(x), torch.cat([ids, sources.ids[rows]]))
 
 
 def held_out_top1(model: torch.nn.Module, data: Images) -> float:
@@ -178,10 +170,8 @@ def train(recipe: Recipe, data: Images, sources: Sources) -> torch.nn.Module:
         net.train()
         order, total = torch.randperm(len(data.train_img), device=dev), torch.zeros((), device=dev)
         for batch in order[: steps_per_epoch * bs].view(steps_per_epoch, bs):
-            x = augment(
-                normalize(data.imgs[data.train_img[batch]][:, None]), recipe.rot, recipe.scale, recipe.flip
-            )
-            loss = batch_loss(net, x, data.train_id[batch], sources, recipe)
+            x = augment(normalize(data.imgs[data.train_img[batch]][:, None]), recipe.rot, recipe.scale)
+            loss = batch_loss(net, x, data.train_id[batch], sources)
             opt.zero_grad(set_to_none=True)
             loss.backward()
             opt.step()
@@ -194,76 +184,29 @@ def train(recipe: Recipe, data: Images, sources: Sources) -> torch.nn.Module:
     return ema.module
 
 
-DONE = "done"  # written last into a run directory, so an interrupted run never counts as finished
-
-
-def _sha256(path: Path | None) -> str:
-    return hashlib.sha256(Path(path).read_bytes()).hexdigest() if path else ""
-
-
-def provenance(recipe: Recipe, seed: int, full: bool, pseudo: Path | None, cache: Path) -> dict:
-    """the resolved recipe, the run's identity and a sha256 of every input file"""
-    settings = {k: str(v) if isinstance(v, Path) else v for k, v in dataclasses.asdict(recipe).items()}
-    inputs = dict(
-        cache=cache, split=SPLIT, pseudo=pseudo, masks=recipe.masks, mask_weights=recipe.mask_weights
-    )
-    inputs |= dict(mapping=recipe.mapping, trust=recipe.trust)
-    hashes = {f"sha256_{name}": _sha256(path) for name, path in inputs.items()}
-    return settings | dict(seed=seed, full=full, pseudo=str(pseudo or "")) | hashes
-
-
-def finished_run(out: Path, expected: dict) -> bool:
-    """True if `out` holds a finished run with exactly these settings and inputs; raises if it holds
-    a different or unfinished run, rather than silently reusing or overwriting it"""
-    if not out.exists():
-        return False
-    if not (out / DONE).exists():
-        raise RuntimeError(f"{out} has no completion marker (interrupted or older run): delete it to retrain")
-    with open(out / "config.toml", "rb") as f:
-        saved = tomllib.load(f)
-    changed = sorted(k for k in expected.keys() | saved.keys() if saved.get(k) != expected.get(k))
-    if changed:
-        raise RuntimeError(
-            f"{out} was trained with different {', '.join(changed)}: delete it or use another seed"
-        )
-    return True
-
-
-def save_run(out: Path, model: torch.nn.Module, data: Images, settings: dict) -> None:
-    """model.pt, near16 probs of every cached image, the provenance and the completion marker"""
-    out.mkdir(parents=True, exist_ok=True)
-    torch.save(model.state_dict(), out / "model.pt")
-    P = predict_probs(model, data.imgs, np.arange(len(data.imgs))).half().numpy()
-    np.savez(out / "probs.npz", P=P, hold_img=data.hold_img, hold_id=data.hold_id)
-    (out / "config.toml").write_text("".join(f"{k} = {json.dumps(v)}\n" for k, v in settings.items()))
-    (out / DONE).touch()
-    log.info(f"saved {out}")
-
-
 def train_command(
-    recipe: Path,
-    seed: int,
-    full: bool = False,
-    pseudo: Path | None = None,
-    epochs: int | None = None,
-    cache: Path = Path("cache.npz"),
+    recipe: Path, seed: int, full: bool = False, pseudo: Path | None = None, cache: Path = Path("cache.npz")
 ) -> Path:
-    """Train a classifier from a recipe; writes runs/<recipe>/<seed>-<split|full>/.
+    """Train a classifier from a recipe into a new runs/<recipe>/<seed>-<split|full>/.
 
     full: train on every labeled image (default: hold out the local test images).
     pseudo: npz of pseudo labels (img, id) from `pokewars labels`.
-    A finished run with the same settings and inputs is reused; a different one is an error.
+    Writes model.pt, near16 probs of every cached image (probs.npz) and the settings (config.toml).
     """
+    out = run_dir(recipe, seed, full)
+    if out.exists():
+        raise FileExistsError(f"{out} exists: delete it or use another seed")
     torch.backends.cudnn.benchmark = True
     config = load_recipe(recipe)
-    if epochs:
-        config = dataclasses.replace(config, epochs=epochs)
-    out, settings = run_dir(recipe, seed, full), provenance(config, seed, full, pseudo, cache)
-    if finished_run(out, settings):
-        log.info(f"reusing {out}")
-        return out
     torch.manual_seed(seed)
     dev = device()
     data = load_images(load_cache(cache), full, pseudo, dev)
-    save_run(out, train(config, data, load_sources(config, dev)), data, settings)
+    model = train(config, data, load_sources(dev))
+    out.mkdir(parents=True)
+    torch.save(model.state_dict(), out / "model.pt")
+    P = predict_probs(model, data.imgs, np.arange(len(data.imgs))).half().numpy()
+    np.savez(out / "probs.npz", P=P, hold_img=data.hold_img, hold_id=data.hold_id)
+    settings = dataclasses.asdict(config) | dict(seed=seed, full=full, pseudo=str(pseudo or ""))
+    (out / "config.toml").write_text("".join(f"{k} = {json.dumps(v)}\n" for k, v in settings.items()))
+    log.info(f"saved {out}")
     return out
