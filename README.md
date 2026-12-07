@@ -127,7 +127,7 @@ cannot be regenerated bit for bit; the pipeline reads them by default.
 | form_urls.tsv | the alternate-form and female pngs to download | the PokeAPI sprites repo listing |
 | source_masks.npz | 2,785 source silhouettes | `pokewars setup masks` |
 | source_mask_weights.npy | equal render share per species | `pokewars setup masks` |
-| table_split.npy, table_split_valrows.npy | score table without the local test rows | `pokewars matchup split` with pseudo_pairs_split.npz |
+| table_split.npy | score table without the local test rows | `pokewars matchup split` with pseudo_pairs_split.npz |
 | table_full.npy | score table on all labeled rows | `pokewars matchup full` with pseudo_pairs_full.npz |
 | pseudo_pairs_split.npz, pseudo_pairs_full.npz | pairs of the unlabeled rows | `pokewars pseudo-pairs` with two earlier ResNets' probs (MODELS.md) |
 | pseudo_labels_r7.npz, pseudo_labels_r8.npz, pseudo_labels_r9.npz | round 7, 8 and 9 pseudo labels | `pokewars labels` on the ensembles of their time |

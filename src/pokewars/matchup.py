@@ -27,7 +27,7 @@ import torch
 import torch.nn.functional as F
 from torch import nn
 
-from pokewars.data import EXT_DIR, MAPPING, N_IDS, N_SPECIES, SPLIT, device, load_cache, rmse, valrows_path
+from pokewars.data import EXT_DIR, MAPPING, N_IDS, N_SPECIES, SPLIT, device, load_cache, rmse
 
 log = logging.getLogger(__name__)
 
@@ -298,9 +298,9 @@ def matchup_command(
 ) -> None:
     """Fit the matchup score table of every pair of anonymous ids.
 
-    mode: "split" leaves out the local test rows, also writes <out>_valrows.npy and prints the
-    true-id RMSE on them; "full" uses every labeled row. pseudo_pairs: from
-    `pokewars pseudo-pairs`; leave out for the first fit.
+    mode: "split" leaves out the local test rows and prints the true-id RMSE on them; "full"
+    uses every labeled row. pseudo_pairs: from `pokewars pseudo-pairs`; leave out for the first
+    fit.
     """
     if mode not in ("split", "full"):
         raise ValueError("mode must be split or full")
@@ -314,7 +314,5 @@ def matchup_command(
     T = fit_table(id_features, pair_features, pairs, pseudo, MatchupConfig())
     np.save(out, T)
     if mode == "split":
-        # positions among the labeled rows, as predict.reserve_rows indexes them
-        np.save(valrows_path(out), np.where(~keep)[0])
         log.info(f"true-id rmse on the local test rows: {rmse(T[a[~keep], b[~keep]], y[~keep]):.4f}")
     log.info(f"saved {out}")

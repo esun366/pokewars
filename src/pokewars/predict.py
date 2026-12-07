@@ -23,13 +23,13 @@ import torch
 from pokewars.data import (
     DATA_DIR,
     N_IDS,
+    SPLIT,
     device,
     kaggle_score,
     load_cache,
     load_probs,
     rmse,
     seen_mask,
-    valrows_path,
 )
 from pokewars.soft_reserve import Reservation, soft_reserve
 
@@ -51,12 +51,9 @@ def reserve_rows(runs: list[Path], table: Path, cache: dict, local_test: bool) -
         (cache["tr1"][unlabeled], cache["tr2"][unlabeled], cache["y"][unlabeled].astype(np.float32)),
     ]
     if local_test:
-        lab = ~unlabeled
-        val = np.load(valrows_path(table))
-        seen[cache["id1"][lab][val], cache["id2"][lab][val]] = False
-        groups.insert(
-            0, (cache["tr1"][lab][val], cache["tr2"][lab][val], np.full(len(val), np.nan, np.float32))
-        )
+        rows = np.load(SPLIT)["test_rows"]
+        seen[cache["id1"][rows], cache["id2"][rows]] = False
+        groups.insert(0, (cache["tr1"][rows], cache["tr2"][rows], np.full(len(rows), np.nan, np.float32)))
     rows1, rows2, y = (np.concatenate(column) for column in zip(*groups, strict=True))
     return soft_reserve(load_probs(runs), rows1, rows2, T, seen, y)
 
@@ -69,10 +66,9 @@ def evaluate_command(table: Path, runs: list[Path], cache: Path = Path("cache.np
     """
     c = load_cache(cache)
     res = reserve_rows(runs, table, c, local_test=True)
-    lab = c["id1"] >= 0
-    val = np.load(valrows_path(table))
-    a, b, y = c["id1"][lab][val], c["id2"][lab][val], c["y"][lab][val]
-    pred, pair = res.pred[: len(val)], res.pair[: len(val)]
+    rows = np.load(SPLIT)["test_rows"]
+    a, b, y = c["id1"][rows], c["id2"][rows], c["y"][rows]
+    pred, pair = res.pred[: len(rows)], res.pair[: len(rows)]
     score = kaggle_score(rmse(pred, y))
     tune = kaggle_score(rmse(pred[0::2], y[0::2]))
     confirm = kaggle_score(rmse(pred[1::2], y[1::2]))

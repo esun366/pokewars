@@ -72,12 +72,6 @@ def load_probs(runs: list[Path], sharp: float = 2.0) -> np.ndarray:
     return total / total.sum(1, keepdims=True)
 
 
-def valrows_path(table: Path | str) -> Path:
-    """the labeled-row indices held out of a split table fit, saved next to it"""
-    table = Path(table)
-    return table.with_name(table.stem + "_valrows.npy")
-
-
 def rmse(pred: np.ndarray, y: np.ndarray) -> float:
     return float(np.sqrt(((np.clip(pred, 0, 10) - y) ** 2).mean()))
 
