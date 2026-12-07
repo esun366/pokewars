@@ -136,8 +136,9 @@ Both train on the labeled images plus pseudo labels (below) plus the renders.
 - Dropping 6 legacy models: 83.13 -> 84.26 local (Kaggle 81.37 -> 82.02).
 - 3 ResNet pairs + 1 ConvNeXt pair: 86.39 local, 83.47 Kaggle. 1 ResNet pair + 1 ConvNeXt pair:
   86.26 local. Two recipes that make different mistakes beat many of one kind.
-- More seeds of the stronger recipe still help: two extra ConvNeXts on top of 1 ResNet + 1 ConvNeXt
-  raised the split-model score from 86.46 to 87.25, on both halves of the local test.
+- More ConvNeXts still help: on top of 1 ResNet + 1 ConvNeXt, one more ConvNeXt (same recipe, 60
+  epochs) raised the split-model score from 86.46 to 86.98, and two extra ConvNeXts (one at width
+  2.0) to 87.25, on both halves of the local test.
 - Final submission: 1 ResNet pair + 4 ConvNeXt pairs (10 models) on round-9 pseudo labels, 86.59
   local, 84.82 Kaggle, our best. The previous best, 1 ResNet pair + 2 ConvNeXt pairs on older
   labels, scored 87.02 local and 84.24 Kaggle. The Raichu benchmark is 81.46.
