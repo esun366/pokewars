@@ -2,6 +2,28 @@
 
 Deadline: Dec 16, 23:59 EST. Fields marked [YOU] only you can fill or confirm.
 
+## For teammates: what each of us submits
+
+Every team member submits the form separately. Keep the shared answers identical, so the team's
+forms agree; fill in the personal ones yourself.
+
+| Field | Shared (copy from below) or personal |
+|---|---|
+| Email, full name, NetID, Kaggle account name | personal |
+| Team name | shared: LavaPoke |
+| Number of teammates, their NetIDs | personal (everyone except yourself) |
+| Comment / peer evaluation of each teammate | personal |
+| Code upload | shared: the same `pokewars_code.zip` (ask Eric for the file) |
+| Method (2-3 sentences) | shared: copy the text below |
+| AI and agent tools | shared: copy the text below, then add any tool you used yourself |
+| Time spent | personal |
+| Feedback | personal (optional) |
+
+The selected Kaggle submissions are team-wide: sub_v18_clean.csv (84.82) and sub_v17_6models.csv
+(84.24). Do not select a different one on Kaggle; selection is shared by the whole team.
+
+## Field by field
+
 **Email**: [YOU] (prefilled by the form)
 
 **Your Full Name**: [YOU]
@@ -17,13 +39,10 @@ and Charlie Xue on the team, and you said Patrick Yang is a teammate, so likely 
 
 **NetID of Teammate 1..3 / Comment / Peer Evaluation**: [YOU]
 
-**Code upload** (up to 5 files, 100 MB each): one zip of the repo at its final commit. Make it with:
-
-    cd /home/eric/dev/kaggle/pokewars && git archive --format=zip -o ../pokewars_code.zip HEAD
-
-The repo holds the full pipeline (`src/pokewars`), configs, tests, the shipped artifacts (about
-39 MB, under the limit) and `experiments/` (every research script used along the way). Check the zip
-is under 100 MB before uploading.
+**Code upload** (up to 5 files, 100 MB each): `pokewars_code.zip` (34 KB), only the code that produced
+the final submission: `src/pokewars/`, `configs/`, `pyproject.toml` (dependencies only) and a
+README for the zip (this repo's `SUBMISSION.md`). No experiments, tests or data. Every teammate
+uploads the same file.
 
 **In your own words, describe the method you used (2~3 sentences)**:
 
