@@ -173,16 +173,13 @@ def _specks(img: torch.Tensor, s: RenderSettings) -> torch.Tensor:
     return torch.where(u < s.dark, DARK / GRAY, torch.where(u > 1 - s.bright, BRIGHT / GRAY, img))
 
 
-def render_levels(masks: torch.Tensor, n: int, weights: torch.Tensor | None = None):
+def render_levels(masks: torch.Tensor, n: int, weights: torch.Tensor):
     """n renders (n, 1, SIZE, SIZE) in [0, 1] with a difficulty level each, and the mask row of each.
 
     masks: (m, 1, RENDER_SIZE, RENDER_SIZE) in [0, 1] on any device; weights: per-mask sampling weights
     """
     dev = masks.device
-    if weights is None:
-        rows = torch.randint(0, len(masks), (n,), device=dev)
-    else:
-        rows = torch.multinomial(weights, n, replacement=True)
+    rows = torch.multinomial(weights, n, replacement=True)
     shares = torch.tensor([lv.share for lv in LEVELS], device=dev)
     s = sample_settings(torch.multinomial(shares, n, replacement=True))
     yy, xx = torch.meshgrid(torch.arange(SIZE, device=dev), torch.arange(SIZE, device=dev), indexing="ij")

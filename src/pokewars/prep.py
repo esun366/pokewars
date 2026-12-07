@@ -25,25 +25,25 @@ def read_gray(path: Path) -> np.ndarray:
     return np.array(Image.open(path).convert("L"))
 
 
-def build_cache(data_dir: Path = DATA_DIR, out: Path = Path("cache.npz")) -> None:
+def build_cache(out: Path = Path("cache.npz")) -> None:
     """Decode every train and test image once into cache.npz."""
-    train, test = pd.read_csv(data_dir / "train.csv"), pd.read_csv(data_dir / "test.csv")
+    train, test = pd.read_csv(DATA_DIR / "train.csv"), pd.read_csv(DATA_DIR / "test.csv")
     columns = [train.noisy_image1, train.noisy_image2, test.noisy_image1, test.noisy_image2]
     codes, paths = pd.factorize(pd.concat(columns))  # image index per row slot, in first-seen order
     tr1, tr2, te1, te2 = np.split(codes, np.cumsum([len(c) for c in columns])[:-1])
     with ThreadPoolExecutor() as pool:
-        imgs = np.stack(list(pool.map(read_gray, [data_dir / p for p in paths])))
+        imgs = np.stack(list(pool.map(read_gray, [DATA_DIR / p for p in paths])))
     id1, id2 = (train[c].fillna(-1).astype(int).values for c in ("pokemon_id1", "pokemon_id2"))
     y = train.result.values.astype(np.float32)
     np.savez(out, imgs=imgs, tr1=tr1, tr2=tr2, te1=te1, te2=te2, id1=id1, id2=id2, y=y)
     log.info(f"images {imgs.shape}, train rows {len(train)}, test rows {len(test)}")
 
 
-def make_split(cache: Path = Path("cache.npz"), out: Path = SPLIT, rows: int = 8000) -> None:
-    """Hold out labeled rows and all their images as the local test set."""
+def make_split(cache: Path = Path("cache.npz"), out: Path = SPLIT) -> None:
+    """Hold out 8,000 labeled rows and all their images as the local test set."""
     c = load_cache(cache)
     lab = np.where(c["id1"] >= 0)[0]
-    test_rows = np.sort(np.random.RandomState(42).choice(lab, rows, replace=False))
+    test_rows = np.sort(np.random.RandomState(42).choice(lab, 8000, replace=False))
     hold_img = np.unique(np.concatenate([c["tr1"][test_rows], c["tr2"][test_rows]]))
     log.info(f"test rows {len(test_rows)}, held images {len(hold_img)} of {len(labeled_images(c)[0])}")
     np.savez(out, test_rows=test_rows, hold_img=hold_img)

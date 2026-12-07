@@ -50,12 +50,12 @@ def _alpha_and_gray(path: Path) -> np.ndarray:
     return np.stack([rgba[..., 3], gray]).astype(np.float32)
 
 
-def load_sprites(dev: str, folders=("art", "sprites")) -> tuple[torch.Tensor, torch.Tensor]:
+def load_sprites(dev: str) -> tuple[torch.Tensor, torch.Tensor]:
     """alpha and gray (n, 2, RENDER_SIZE, RENDER_SIZE) of every <dex>.png (or .gif, first frame)
-    under EXT_DIR/<folder>, and dex - 1 per sprite; folders cover different generations, so missing
-    files are skipped"""
+    under EXT_DIR/art and EXT_DIR/sprites, and dex - 1 per sprite; the folders cover different
+    generations, so missing files are skipped"""
     sprites, dex0 = [], []
-    for folder in folders:
+    for folder in ("art", "sprites"):
         for dex in range(1, N_SPECIES + 1):
             for ext in ("png", "gif"):
                 path = EXT_DIR / folder / f"{dex}.{ext}"
@@ -143,19 +143,15 @@ def map_ids_command(steps: int = 20000, cache: Path = Path("cache.npz"), out: Pa
     np.savez(out, anon=np.arange(1, N_IDS), dex=dex0 + 1, S=S)
 
 
-def trust_command(mapping: Path = MAPPING, templates: Path = MAPPING_TEMPLATES, out: Path = TRUST) -> None:
+def trust_command(out: Path = TRUST) -> None:
     """Write the Pokedex numbers whose mapping is trusted enough to render.
 
     Trusted: the assignment matches the id's own best dex (1,017 ids), or the template matcher's
-    independent mapping (experiments/map2_match.py) agrees with it (3 more; 1,020 in all).
+    independent mapping (experiments/map2_match.py, shipped as mapping_templates.npz) agrees with
+    it (3 more; 1,020 in all).
     """
-    m = np.load(mapping)
+    m = np.load(MAPPING)
     trusted = m["S"].argmax(1) + 1 == m["dex"]
-    if templates.exists():
-        second = np.load(templates)
-        assert np.array_equal(second["anon"], m["anon"])
-        trusted |= second["dex"] == m["dex"]
-    else:
-        log.info(f"no {templates}: trusting only ids whose best dex is their assignment")
+    trusted |= np.load(MAPPING_TEMPLATES)["dex"] == m["dex"]
     np.savez(out, dex=np.sort(m["dex"][trusted]))
     log.info(f"trusted {trusted.sum()} of {len(trusted)}")

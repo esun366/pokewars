@@ -49,9 +49,9 @@ def square_alpha(path: Path) -> np.ndarray | None:
     return None if square is None else np.array(square)
 
 
-def download_forms(forms_dir: Path, urls: Path = FORM_URLS) -> None:
+def download_forms(forms_dir: Path) -> None:
     """fetch every png the url list names (forms_dir/<folder>/<file>\\t<url>) that is not there yet"""
-    for line in urls.read_text().splitlines():
+    for line in FORM_URLS.read_text().splitlines():
         name, url = line.split("\t")
         path = forms_dir / name
         if not path.exists():
