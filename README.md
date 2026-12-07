@@ -1,10 +1,149 @@
 # Pokéwars
 
-Predicts battle scores for CS 3780/5780 Pokéwars in two parts: a CNN names the anonymous
-identity in each image, and a matchup model predicts the score for every pair of identities.
-Run everything from the repo root, with the course data cloned into `data/` and the PokeAPI
-CSVs and sprites in `ext/`. `run.sh` runs a script with torch on NixOS; elsewhere, install
-`requirements.txt` and use plain `python`.
+Predicts battle scores for CS 3780/5780 Pokéwars. Each row holds two noisy 32x32 silhouettes of
+anonymous Pokemon, and its score is the first one's win rate (0 to 10). The approach has three
+parts: classifiers name the anonymous identity in each image, a matchup model predicts the score
+of every pair of identities, and soft pair reservation combines both over all rows at once.
+Final submission: local 86.39, Kaggle 83.47 (EXPERIMENTS.md).
+
+This repo is a cleaned version of the code that produced the submissions. The original scripts
+are in git history (commit `f125a2a`, flat `src/`); the final models are being retrained with
+this code. "Changes from the original code" below lists every change of behaviour.
+
+## Pipeline at a glance
+
+One-time setup, shipped in `artifacts/` (`pokewars setup ...`; a reader can skip it):
+
+- `split`: hold out 8,000 labeled rows and their images as a local test set that mimics Kaggle.
+- `map-ids`, `trust`: map the 1,025 anonymous ids to real Pokedex numbers. This unlocks real
+  types, stats and movesets for the matchup model, and labels for synthetic images.
+- `masks`: the organizers' source silhouettes (PokeAPI artwork, HOME renders, alternate forms).
+
+The pipeline (`pokewars run configs/final.toml` does steps 1, 2 and 6):
+
+1. `cache`: decode every image once into one array.
+2. `train`: identity classifiers trained on real, pseudo-labeled and synthetic images. The
+   synthetic images come from a renderer that copies the real generator's difficulty levels
+   (97.4% held-out top-1 for one ResNet, 98.1% for the ConvNeXt), and predictions average 16
+   near-identity test-time views (+1.2 local score).
+3. `matchup`: a neural antisymmetric model on types, stats, movesets and abilities gives the
+   score table T[a, b]. Its RMSE with true ids is 0.22, against 3.6 for per-id strength.
+4. `pseudo-pairs`: the most likely pair of each unlabeled training row, as extra matchup
+   training data (RMSE 0.52 -> 0.46 in the earlier model).
+5. `labels`: pseudo labels for test and unlabeled images from their rows' pair posteriors, for
+   the next round of training.
+6. `evaluate`, `submit`: each row's expected score under its pair posterior. Pairs follow the
+   dataset's rules (first id < second, no pair seen in training), and rows compete for pairs
+   because each pair occurs once (soft reservation: local 74.3 -> 77.6 for hard reservation,
+   +0.3 more for soft). Steps 4 and 5 use the same soft reservation.
+
+## Layout
+
+```
+src/pokewars/         the pipeline package; `pokewars <step>` runs each step (cli.py)
+  pipeline.py         `pokewars run`: the whole build from configs/final.toml
+  data.py             file locations, cache, labeled images, seen pairs, run outputs
+  prep.py             image cache and local test split
+  mapping.py          setup: anonymous id -> Pokedex number, trusted species
+  masks.py            setup: source silhouettes and per-mask render weights
+  render.py           the level renderer for synthetic training images
+  net.py              ResNet and ConvNeXt, augmentation, near16 test-time views
+  train.py            classifier training from a recipe
+  matchup.py          matchup features, model and table fit
+  soft_reserve.py     soft pair reservation
+  predict.py          evaluate, labels, pseudo pairs, submit
+configs/              final.toml (the ensemble) and the training recipes
+artifacts/            shipped inputs (see Artifacts)
+runs/                 training outputs: runs/<recipe>/<seed>-<split|full>/{model.pt,probs.npz,config.toml}
+tests/                fast cpu tests of the core pieces
+experiments/          one-off analysis scripts and notes, kept as evidence (experiments/README.md)
+hc/                   the hillclimb problem that found the matchup model
+EXPERIMENTS.md        every result, with local and Kaggle scores
+MODELS.md             the submitted ensemble: members, recipes, seeds, build command
+```
+
+## How to run
+
+From the repo root, with the course data in `data/` (train.csv, test.csv, sample_submission.csv
+and the images) and, to regenerate artifacts, the PokeAPI files in `ext/`. Dependencies are in
+`pyproject.toml`: use `uv run pokewars <step>`, or `./run.sh pokewars <step>` on NixOS (it puts
+the libraries the pip wheels need on the loader path). `POKEWARS_DATA` and `POKEWARS_EXT`
+override the two folders.
+
+```sh
+./run.sh pokewars run configs/final.toml     # train the 4 runs (hours each), local score, submission.csv
+./run.sh pokewars --help                     # the single steps
+./run.sh pokewars train --help               # one step's arguments
+./run.sh pytest -q                           # tests
+```
+
+Single steps, for partial runs (S: split runs, F: full runs, as run directories):
+
+```sh
+pokewars train configs/convnext.toml 271 --pseudo artifacts/pseudo_labels_r8.npz           # runs/convnext/271-split
+pokewars train configs/convnext.toml 272 --full --pseudo artifacts/pseudo_labels_r8.npz    # runs/convnext/272-full
+pokewars evaluate artifacts/table_split.npy $S
+pokewars submit artifacts/table_full.npy submission.csv $S $F
+pokewars labels artifacts/table_full.npy pseudo_labels_next.npz $S $F    # next label round
+pokewars pseudo-pairs artifacts/table_split.npy pairs_split.npz $S       # then refit a table:
+pokewars matchup split artifacts/table_split.npy --pseudo-pairs pairs_split.npz
+```
+
+## External data
+
+- Course data (`data/`): the competition's train.csv, test.csv, sample_submission.csv, images.
+- PokeAPI CSVs (`ext/`, from github.com/PokeAPI/pokeapi `data/v2/csv`): pokemon.csv,
+  pokemon_types.csv, pokemon_stats.csv, type_efficacy.csv, moves.csv, pokemon_moves.csv,
+  pokemon_abilities.csv.
+- PokeAPI sprites (from github.com/PokeAPI/sprites, `sprites/pokemon/`), as `<dex>.png`:
+  `ext/art/` (other/official-artwork), `ext/v_home/` (other/home), `ext/sprites/` (front
+  sprites, used by `setup map-ids` only). `setup masks` downloads the forms itself from
+  artifacts/form_urls.tsv: HOME female files and the official-artwork and HOME files of PokeAPI
+  ids above 10000 (megas, gmax, regional and other forms).
+
+## Artifacts
+
+`artifacts/` holds inputs that earlier models produced. Their producers no longer exist, so they
+cannot be regenerated bit for bit; the pipeline reads them by default.
+
+| File | What | Produced by |
+|---|---|---|
+| split.npz | local test rows and held-out images | `pokewars setup split` (deterministic, seed 42) |
+| mapping.npz | anonymous id -> Pokedex number | `pokewars setup map-ids` |
+| mapping_templates.npz | the template matcher's independent mapping | experiments/map2_match.py |
+| trust.npz | Pokedex numbers trusted for rendering (1,020) | `pokewars setup trust` (reproduces it exactly) |
+| form_urls.tsv | the alternate-form and female pngs to download | the PokeAPI sprites repo listing |
+| source_masks.npz | 2,785 source silhouettes | `pokewars setup masks` |
+| source_mask_weights.npy | equal render share per species | `pokewars setup masks` |
+| table_split.npy, table_split_valrows.npy | score table without the local test rows | `pokewars matchup split` |
+| table_full.npy | score table on all labeled rows | `pokewars matchup full` |
+| pseudo_labels_r7.npz, pseudo_labels_r8.npz | round 7 and 8 pseudo labels | `pokewars labels` on the ensembles of their time |
+
+Regenerated by every build: cache.npz, runs/, the submission. The tables and the pseudo labels
+depend on earlier ensembles (through pseudo pairs and labels): to rebuild them from scratch, fit
+the tables without `--pseudo-pairs`, train without `--pseudo`, then alternate `labels` and
+`train`, and `pseudo-pairs` and `matchup`.
+
+## Changes from the original code
+
+Organizational changes keep behaviour; checked on CPU against commit `f125a2a` (identical
+outputs for the network forward pass, soft reservation, probs loading and the matchup features).
+These changes alter numbers:
+
+- Weight averaging uses torch's `AveragedModel` (EMA of weights and batch-norm statistics); it
+  starts from the first update instead of the initial weights.
+- Training augmentation uses kornia's `RandomAffine` and `RandomHorizontalFlip` (uniform instead
+  of log-uniform zoom); the test-time turns and blur and the renderer's blur use kornia.
+- Training predicts with near16 views directly (the original predicted with other view sets and
+  re-predicted later).
+- An ensemble is the equal-weight mean of its runs (the submissions used weight 1 for every
+  member already).
+- Pseudo pairs for the matchup model come from soft reservation, the same posterior the
+  submission uses, instead of a separate per-row pair posterior.
+- The level renderer, ResNet, ConvNeXt, recipes, soft reservation and matchup model are
+  otherwise unchanged. The older renderers, recipes and options (photometric augmentation,
+  distillation, end-to-end fine-tuning, re-predicting saved models) are in experiments/legacy/
+  and git history.
 
 ## Findings that shape the design
 
@@ -16,20 +155,5 @@ CSVs and sprites in `ext/`. `run.sh` runs a script with torch on NixOS; elsewher
 - 1,025 identities are the real Pokemon species, so real types and stats can be used once ids
   are mapped to Pokedex numbers (allowed per the course Ed answer, if described in the form).
 
-## Steps
-
-```sh
-./run.sh src/prep.py                        # cache every image into cache.npz
-./run.sh src/make_split.py                  # local test: 8,000 labeled rows, images held out
-./run.sh src/classify.py 30 0 split.npz     # identity CNN -> probs_s0_split.npz
-./run.sh src/matchup.py T_split.npy --val --split split.npz --seeds 1
-./run.sh src/pipeline.py evaluate probs_s0_split.npz T_split.npy   # local test RMSE
-./run.sh src/synth.py 20000                 # map anonymous ids to dex numbers -> mapping.npz
-./run.sh src/fit_real.py                    # how much real types and stats explain
-```
-
-For the submission, train on everything (`classify.py 30 0 0`, `matchup.py T.npy`), then
-`pipeline.py pseudo` and `pipeline.py submit`.
-
-`hc/` holds a [hillclimb](https://github.com/rebase-energy/hillclimb) problem that searches
-for a better matchup model against hidden pairs.
+`hc/` holds the [hillclimb](https://github.com/rebase-energy/hillclimb) problem that searched
+for a better matchup model against hidden pairs; `matchup.py` is its best solution.

@@ -6,6 +6,9 @@ never trains on. Local scores run about 1.7 points above Kaggle (71.38 local sco
 
 Score = 100 * (1 - RMSE / 4.3829). Benchmarks: Pikachu 65.52, Raichu 81.46, first place 90.54.
 
+Script paths (`src/...`) refer to the flat layout of commit `f125a2a`; experiments/README.md says
+where each script went.
+
 ## How the data was made
 
 - Every score is exactly `10 * wins / 2048`; even win counts dominate.
@@ -78,6 +81,11 @@ showdown, older games), template matching against artwork (hurt), prototype matc
 | v13: + third level-renderer pair (97.6%, per-level occlusion), 11 split members | 83.13 | 81.37 |
 | v13c: v13 without the 6 legacy members (5 split members) | 84.26 | 82.02 |
 | v14s: 3 level-renderer ResNet pairs + 1 ConvNeXt pair (8 models, 2 recipes) | **86.39** | **83.47** |
+| v16: 1 level-renderer ResNet pair + 1 ConvNeXt pair (4 models) | 86.26 | 83.41 |
+| v16f: the 2 full-data models of v16 only | | 83.02 |
+
+The split twins are worth keeping: each recipe's two runs (different seed, slightly different data)
+make partly different mistakes, and dropping them cost 0.39 on Kaggle.
 
 Raichu (81.46) is cleared by v13c and v14s. The ConvNeXt (`ARCH=cnx OPT=adamw LR=0.002 BS=256`, width 1.5,
 40 epochs, level renderer) reaches 98.1% alone and scores 84.69 by itself, above v13c.
