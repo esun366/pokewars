@@ -81,7 +81,9 @@ uv run pytest -q                           # tests
 
 Seeds are fixed, but training enables the cuDNN autotuner, so a rerun is close to, not bit-for-bit
 equal to, an earlier run. `train` never overwrites a run directory; its config.toml records the
-recipe, seed and pseudo labels the run used.
+recipe, seed and pseudo labels the run used. `tests/golden.py` records and checks exact outputs
+on CPU (a small training run per recipe, renders, views, a matchup fit, the submission), to
+prove a refactor changes nothing; its docstring lists the inputs it needs.
 
 Single steps, for partial runs:
 
