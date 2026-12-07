@@ -1,0 +1,36 @@
+[project]
+name = "pokewars"
+version = "1.0.0"
+description = "Battle scores for pairs of noisy Pokemon silhouettes (CS 3780/5780 Pokewars)"
+readme = "README.md"
+requires-python = ">=3.12"
+dependencies = [
+    "kornia",
+    "numpy",
+    "pandas",
+    "pillow",
+    "scipy",
+    "torch",
+    "typer",
+]
+
+[project.scripts]
+pokewars = "pokewars.cli:app"
+
+[dependency-groups]
+dev = ["pytest"]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.ruff]
+line-length = 110
+extend-exclude = ["experiments", "hc"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B", "SIM", "T20"]
+ignore = ["E741"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
