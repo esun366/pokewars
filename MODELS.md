@@ -30,7 +30,8 @@ with the same recipes as environment settings (level-renderer ResNet `SYNTH=fabl
 HARD=fable10_maskw.npy RENDER=lv PHOTO=0 NOISE=0 LS=0 EMA=0.999 ROT=30 SCALE=0.08 WIDTH=2.0
 DEPTH=3`, 80 epochs; ConvNeXt the same plus `ARCH=cnx OPT=adamw LR=0.002 BS=256 WIDTH=1.5 ROT=25`,
 40 epochs): lvdsplit/lvdfull (seeds 221/222, round-7 labels, re-predicted with near16 views) and
-cnxsplit/cnxfull (271/272, round-8 labels). Through the cleaned code their probs give local 86.26
+cnxsplit/cnxfull (271/272, round-8 labels; the round-7 and round-8 label files are in git history,
+commit `7ff5017`). Through the cleaned code their probs give local 86.26
 with the old split table and 86.46 with the shipped one.
 
 ## Score tables
