@@ -73,7 +73,56 @@ showdown, older games), template matching against artwork (hurt), prototype matc
 | v8: equal weights for every model (hand-tuned weights lost 0.3) | 79.8 | |
 | v9: + round-6 wide and deep 80-epoch models | 80.0 | |
 | v10: + fitted-renderer models and a local round-6 model | 80.15 | 78.70 |
-| v11: fresh ensemble, level-renderer pair (97.4% single model) + 7 local models, near16 views | **81.84** | |
+| v11: fresh ensemble, level-renderer pair (97.4% single model) + 7 local models, near16 views | 81.84 | |
+| v12: + second level-renderer pair, more near16 local models | 82.68 | |
+| v13: + third level-renderer pair (97.6%, per-level occlusion), 11 split members | 83.13 | 81.37 |
+| v13c: v13 without the 6 legacy members (5 split members) | 84.26 | 82.02 |
+| v14s: 3 level-renderer ResNet pairs + 1 ConvNeXt pair (8 models, 2 recipes) | **86.39** | **83.47** |
+
+Raichu (81.46) is cleared by v13c and v14s. The ConvNeXt (`ARCH=cnx OPT=adamw LR=0.002 BS=256`, width 1.5,
+40 epochs, level renderer) reaches 98.1% alone and scores 84.69 by itself, above v13c.
+
+### Ensemble membership (measured on v13, local score)
+
+| Dropped | Split members | Local |
+|---|---|---|
+| nothing | 11 | 83.13 |
+| s0 (93% model) | 10 | 83.19 |
+| three oldest ResNets | 8 | 83.49 |
+| + end-to-end model | 7 | 83.73 |
+| all legacy (keep level-renderer ResNets + 2 fit2 ResNets) | 5 | 84.26 |
+
+Flat-weight ensembles reward diverse members only while they are comparably strong. Once the
+level-renderer models reached 97.4-97.6%, every weaker member's equal vote added more wrong votes
+than diversity. Then (both halves of the local test agree):
+
+| Members | Local | Tune / confirm halves |
+|---|---|---|
+| 1 ConvNeXt | 84.69 | 85.17 / 84.23 |
+| 3 level-renderer ResNets | 84.69 | 84.59 / 84.80 |
+| 3 ResNets + 1 ConvNeXt | 86.39 | 86.61 / 86.17 |
+
+### Local score vs Kaggle
+
+| Build | Local | Kaggle | Gap |
+|---|---|---|---|
+| v3 era | 71.4 | 69.71 | 1.7 |
+| v10 | 80.15 | 78.70 | 1.45 |
+| v13 | 83.13 | 81.37 | 1.76 |
+| v13c | 84.26 | 82.02 | 2.24 |
+| v14s | 86.39 | 83.47 | 2.92 |
+
+The gap grows with every choice made on the same 8,000 local rows (sharpening, view set, member
+selection), because those choices fit the rows' noise. Decisions are now made on one half of the rows
+and confirmed on the other (`soft_run.py eval` prints both halves); a single gap measurement has about
++-0.4 noise of its own.
+
+### Re-tested settings
+
+- sharpening power on v13c: 1.5 and 2 tie on both halves, 2.5 and 3 lose; `SHARP=2` stays
+- near16 view set vs larger or per-model sets: no set beats it end to end (`fableB_notes.md`)
+- renderer variants on top of the level renderer: real-image ROT=60, 75% hard share and a 3:1 render
+  share give no gain (`fable10_notes.md`)
 
 v11's two new pieces:
 - level renderer (`src/fable10_render.py`, `RENDER=lv`): real images come in difficulty levels where
@@ -107,6 +156,24 @@ iterated 3 rounds; it beats hard reservation by 0.3 on the same models (`src/sof
 | fine-tune on clean images degraded to look noisy | +0.02 |
 | ConvNeXt-style net with our SGD recipe | did not learn (1% at epoch 5) |
 | 32 instead of 20 candidate ids per image | -0.05 |
+| generative re-ranker fitting every top-5 candidate's masks | 76% vs 90% for the classifier |
+| render-only pretraining, then fine-tune on real | 88.6% vs 91.8% for mixed batches |
+| wide-rotation test-time views (+-45 to +-90) | lose to near16 |
+| per-noise-level sharpening, geometric mean across models | within noise |
+
+Reopened and later reversed: the ConvNeXt (failed only with our SGD recipe; works with AdamW and no
+decay on its layer scales) and "legacy models add diversity" (true when models were similar, false
+once one recipe clearly outclassed the rest).
+
+## Lessons
+
+- The largest gains came from modelling the organizers' generator: the source images (PokeAPI
+  artwork + HOME, including alternate forms, found via deleted attribution files in the course repo)
+  and the difficulty levels that tie rotation, blur, contrast and occlusion together.
+- Re-test settled conclusions whenever the models change regime; both reversals above were
+  conclusions from an earlier, weaker set of models.
+- Judge changes by the end-to-end score on a held-out half, not by top-1 or NLL: a view set with
+  the same top-1 scored 0.4 lower end to end.
 
 Errors concentrate on the noisiest images (99.5% on the cleanest tenth, about 90% on the noisiest),
 and same-recipe models share most of their errors (`fable_notes.md` in the working folder).
