@@ -37,8 +37,7 @@ def prediction(out: dict) -> None:
     """per-row soft-reservation predictions, the submission csv, pseudo pairs and labels"""
     cache = data.load_cache(CACHE)
     split, full = [RUNS / "lvd", RUNS / "cnx"], [RUNS / "lvdfull", RUNS / "cnxfull"]
-    settings = predict.ReservationSettings()
-    local = predict.reserve_rows(split, REPO / "artifacts/table_split.npy", cache, True, settings)
+    local = predict.reserve_rows(split, REPO / "artifacts/table_split.npy", cache, True)
     out["local_pred"], out["local_pair"] = local.pred, local.pair
     with tempfile.TemporaryDirectory() as tmp:
         csv = Path(tmp) / "submission.csv"

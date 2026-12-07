@@ -86,15 +86,17 @@ recipe, seed and pseudo labels the run used.
 Single steps, for partial runs:
 
 ```sh
-S="runs/level_resnet/321-split runs/convnext/331-split"   # split runs: local score
-F="runs/level_resnet/322-full runs/convnext/332-full"     # full-data runs
-pokewars train configs/convnext.toml 331 --pseudo artifacts/pseudo_labels_r9.npz           # runs/convnext/331-split
-pokewars train configs/convnext.toml 332 --full --pseudo artifacts/pseudo_labels_r9.npz    # runs/convnext/332-full
-pokewars evaluate artifacts/table_split.npy $S
-pokewars submit artifacts/table_full.npy submission.csv $S $F
-pokewars labels artifacts/table_full.npy pseudo_labels_next.npz $S $F    # next label round
-pokewars pseudo-pairs artifacts/table_split.npy pairs_split.npz $S       # then refit a table:
-pokewars matchup split artifacts/table_split.npy --pseudo-pairs pairs_split.npz
+uv run pokewars train configs/convnext.toml 331 --pseudo artifacts/pseudo_labels_r9.npz         # runs/convnext/331-split
+uv run pokewars train configs/convnext.toml 332 --full --pseudo artifacts/pseudo_labels_r9.npz  # runs/convnext/332-full
+uv run pokewars evaluate artifacts/table_split.npy \
+  runs/level_resnet/321-split runs/convnext/331-split
+uv run pokewars submit artifacts/table_full.npy submission.csv \
+  runs/level_resnet/321-split runs/convnext/331-split runs/level_resnet/322-full runs/convnext/332-full
+uv run pokewars labels artifacts/table_full.npy pseudo_labels_next.npz \
+  runs/level_resnet/321-split runs/convnext/331-split runs/level_resnet/322-full runs/convnext/332-full
+uv run pokewars pseudo-pairs artifacts/table_split.npy pairs_split.npz \
+  runs/level_resnet/321-split runs/convnext/331-split
+uv run pokewars matchup split artifacts/table_split.npy --pseudo-pairs pairs_split.npz
 ```
 
 ## External data

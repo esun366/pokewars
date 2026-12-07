@@ -1,14 +1,9 @@
 # the submitted ensemble (MODELS.md): two recipes, each as a split run (local score) and a
-# full-data run; `pokewars run configs/final.toml` trains the missing runs and builds it
+# full-data run; `pokewars run configs/final.toml` trains them and builds it. The reservation
+# settings are the defaults of data.load_probs and soft_reserve.soft_reserve
 table_split = "artifacts/table_split.npy"
 table_full = "artifacts/table_full.npy"
 submission = "submission.csv"
-
-[reservation]
-sharp = 2.0
-k = 20
-rounds = 3
-sigma = 1.0
 
 [[member]]
 recipe = "configs/level_resnet.toml"
