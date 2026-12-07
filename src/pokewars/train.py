@@ -205,7 +205,7 @@ def train_command(
     out.mkdir(parents=True)
     torch.save(model.state_dict(), out / "model.pt")
     P = predict_probs(model, data.imgs, np.arange(len(data.imgs))).half().numpy()
-    np.savez(out / "probs.npz", P=P, hold_img=data.hold_img, hold_id=data.hold_id)
+    np.savez(out / "probs.npz", P=P)
     settings = dataclasses.asdict(config) | dict(seed=seed, full=full, pseudo=str(pseudo or ""))
     (out / "config.toml").write_text("".join(f"{k} = {json.dumps(v)}\n" for k, v in settings.items()))
     log.info(f"saved {out}")
