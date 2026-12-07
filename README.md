@@ -65,24 +65,31 @@ MODELS.md             the submitted ensemble: members, recipes, seeds, build com
 
 ## How to run
 
-From the repo root, with the course data in `data/` (train.csv, test.csv, sample_submission.csv
-and the images) and, to regenerate artifacts, the PokeAPI files in `ext/`. Dependencies are in
-`pyproject.toml`: use `uv run pokewars <step>`, or `./run.sh pokewars <step>` on NixOS (it puts
-the libraries the pip wheels need on the loader path). `POKEWARS_DATA` and `POKEWARS_EXT`
-override the two folders.
+Prerequisites: Python 3.12 through [uv](https://docs.astral.sh/uv/) (it installs the
+dependencies in `pyproject.toml` on first use), a CUDA GPU for training, and the course data in
+`data/` (train.csv, test.csv, sample_submission.csv and the images). Regenerating artifacts also
+needs the PokeAPI files in `ext/`. Run every command from the repo root: `uv run pokewars <step>`,
+or `./run.sh pokewars <step>` on NixOS, which needs nix with flakes and puts the libraries the pip
+wheels need on the loader path. `POKEWARS_DATA` and `POKEWARS_EXT` override the two folders.
 
 ```sh
-./run.sh pokewars run configs/final.toml     # train the 4 runs (hours each), local score, submission.csv
-./run.sh pokewars --help                     # the single steps
-./run.sh pokewars train --help               # one step's arguments
-./run.sh pytest -q                           # tests
+uv run pokewars run configs/final.toml     # train the 4 runs (hours each), local score, submission.csv
+uv run pokewars --help                     # the single steps
+uv run pokewars train --help               # one step's arguments
+uv run pytest -q                           # tests
 ```
 
-Single steps, for partial runs (S: split runs, F: full runs, as run directories):
+Seeds are fixed, but training enables the cuDNN autotuner, so a rerun is close to, not bit-for-bit
+equal to, an earlier run. A run directory records its recipe and a sha256 of every input, and
+`train` and `run` reuse it only when those match.
+
+Single steps, for partial runs:
 
 ```sh
-pokewars train configs/convnext.toml 271 --pseudo artifacts/pseudo_labels_r8.npz           # runs/convnext/271-split
-pokewars train configs/convnext.toml 272 --full --pseudo artifacts/pseudo_labels_r8.npz    # runs/convnext/272-full
+S="runs/level_resnet/321-split runs/convnext/331-split"   # split runs: local score
+F="runs/level_resnet/322-full runs/convnext/332-full"     # full-data runs
+pokewars train configs/convnext.toml 331 --pseudo artifacts/pseudo_labels_r9.npz           # runs/convnext/331-split
+pokewars train configs/convnext.toml 332 --full --pseudo artifacts/pseudo_labels_r9.npz    # runs/convnext/332-full
 pokewars evaluate artifacts/table_split.npy $S
 pokewars submit artifacts/table_full.npy submission.csv $S $F
 pokewars labels artifacts/table_full.npy pseudo_labels_next.npz $S $F    # next label round
