@@ -14,7 +14,8 @@ from pathlib import Path
 import numpy as np
 import torch
 
-N_IDS = 1026  # anonymous ids 1..1025; index 0 unused
+N_SPECIES = 1025  # anonymous ids and Pokedex numbers both run 1..N_SPECIES
+N_IDS = N_SPECIES + 1  # size of arrays indexed by id; index 0 unused
 GRAY = 255  # gray levels per unit intensity
 RMSE_SCALE = 4.382900214041612  # kaggle score = 100 * (1 - rmse / RMSE_SCALE)
 DATA_DIR = Path(os.environ.get("POKEWARS_DATA", "data"))  # course data: train.csv, test.csv, images

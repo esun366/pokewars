@@ -12,13 +12,13 @@ jobs:
       - uses: astral-sh/setup-uv@v6
         with:
           python-version: "3.12"
-      - name: lint
-        run: |
-          uvx ruff check
-          uvx ruff format --check
-      - name: install (cpu torch)
+      - name: install (cpu torch, dev tools from pyproject.toml)
         run: |
           uv venv
-          uv pip install --torch-backend cpu -e . pytest
+          uv pip install --torch-backend cpu -e . --group dev
+      - name: lint
+        run: |
+          uv run --no-sync ruff check
+          uv run --no-sync ruff format --check
       - name: test
         run: uv run --no-sync pytest -q

@@ -22,7 +22,7 @@ import numpy as np
 import pandas as pd
 from PIL import Image
 
-from pokewars.data import ARTIFACTS, EXT_DIR, MASK_WEIGHTS, MASKS
+from pokewars.data import ARTIFACTS, EXT_DIR, MASK_WEIGHTS, MASKS, N_SPECIES
 from pokewars.render import RENDER_SIZE
 
 log = logging.getLogger(__name__)
@@ -77,7 +77,7 @@ def masks_command(
     rows = base_masks() + form_masks(forms_dir)
     mask, dex0, source, name = (np.array(column) for column in zip(*rows, strict=True))
     np.savez_compressed(out, mask=mask, dex0=dex0, source=source, name=name)
-    per_species = np.bincount(dex0, minlength=1025)
+    per_species = np.bincount(dex0, minlength=N_SPECIES)
     weights = 1.0 / per_species[dex0]
     np.save(weights_out, (weights / weights.sum()).astype(np.float32))
     log.info(f"masks {len(mask)}, per source {np.bincount(source)}, most per species {per_species.max()}")
@@ -87,7 +87,7 @@ def base_masks() -> list[tuple]:
     """(mask, dex0, source, name) of every base species' official artwork and HOME png"""
     rows = []
     for code, folder in ((ART, "art"), (HOME, "v_home")):
-        for dex in range(1, 1026):
+        for dex in range(1, N_SPECIES + 1):
             path = EXT_DIR / folder / f"{dex}.png"
             mask = square_alpha(path) if path.exists() and path.stat().st_size else None
             if mask is not None:

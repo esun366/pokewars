@@ -28,7 +28,7 @@ import torch
 import torch.nn.functional as F
 from torch import nn
 
-from pokewars.data import EXT_DIR, MAPPING, N_IDS, SPLIT, device, load_cache, rmse, valrows_path
+from pokewars.data import EXT_DIR, MAPPING, N_IDS, N_SPECIES, SPLIT, device, load_cache, rmse, valrows_path
 
 log = logging.getLogger(__name__)
 
@@ -43,7 +43,6 @@ class MatchupConfig:
     emb_l2: float = 1e-4  # l2 on the free embeddings and latent factors of the ids in a batch
     pseudo_weight: float = 0.5
     lr: float = 2e-3
-    dropout: float = 0.0
     mlp_wd: float = 0.05
     batch: int = 4096
     time_budget: float = 640.0  # seconds; no new seed starts if it would end past this
@@ -52,17 +51,18 @@ class MatchupConfig:
 def real_features(dex: np.ndarray, csv_dir: Path = EXT_DIR):
     """types (N, 2), base stats (N, 6) and the 19x19 type chart per anonymous id from PokeAPI csvs;
     dex: Pokedex number per anonymous id (index 0 unused); type 0 = none"""
-    pt = pd.read_csv(csv_dir / "pokemon_types.csv").query("pokemon_id <= 1025")
-    types = np.zeros((1026, 2), int)
+    pt = pd.read_csv(csv_dir / "pokemon_types.csv").query(f"pokemon_id <= {N_SPECIES}")
+    types = np.zeros((N_IDS, 2), int)
     types[pt.pokemon_id, pt.slot - 1] = pt.type_id
-    ps = pd.read_csv(csv_dir / "pokemon_stats.csv").query("pokemon_id <= 1025")
-    stats = np.zeros((1026, 6))
+    ps = pd.read_csv(csv_dir / "pokemon_stats.csv").query(f"pokemon_id <= {N_SPECIES}")
+    stats = np.zeros((N_IDS, 6))
     stats[ps.pokemon_id, ps.stat_id - 1] = ps.base_stat
     te = pd.read_csv(csv_dir / "type_efficacy.csv").query("damage_type_id <= 18 and target_type_id <= 18")
     chart = np.ones((19, 19))
     chart[te.damage_type_id, te.target_type_id] = te.damage_factor / 100
-    # float32 as the hillclimb's features.npz stored them
-    return types[dex], stats[dex].astype(np.float32).astype(np.float64), chart.astype(np.float32)
+    # the hillclimb's features.npz stored these as float32; the found model was fitted on that rounding
+    quantized_stats = stats[dex].astype(np.float32).astype(np.float64)
+    return types[dex], quantized_stats, chart.astype(np.float32)
 
 
 def move_profiles(dex: np.ndarray, types: np.ndarray, csv_dir: Path = EXT_DIR):
@@ -185,15 +185,7 @@ def pokemon_features(stats, types, prof, prio, abilities) -> np.ndarray:
 class MatchupNet(nn.Module):
     """the logit of the module docstring: s, U, V are the per-id strength and latent factors"""
 
-    def __init__(
-        self,
-        id_features: torch.Tensor,
-        n_pair: int,
-        hidden: int,
-        dropout: float,
-        emb: int = 32,
-        rank: int = 16,
-    ):
+    def __init__(self, id_features: torch.Tensor, n_pair: int, hidden: int, emb: int = 32, rank: int = 16):
         super().__init__()
         self.enc = nn.Sequential(nn.Linear(id_features.shape[1], 128), nn.GELU(), nn.Linear(128, emb))
         self.free = nn.Parameter(torch.zeros(N_IDS, emb))
@@ -203,10 +195,8 @@ class MatchupNet(nn.Module):
         self.mlp = nn.Sequential(
             nn.Linear(2 * emb + 2 * n_pair, hidden),
             nn.GELU(),
-            nn.Dropout(dropout),
             nn.Linear(hidden, hidden),
             nn.GELU(),
-            nn.Dropout(dropout),
             nn.Linear(hidden, hidden // 2),
             nn.GELU(),
             nn.Linear(hidden // 2, 1),
@@ -239,8 +229,7 @@ class Battles:
 def train_one(id_features, pair_features, battles: Battles, seed: int, cfg: MatchupConfig) -> torch.Tensor:
     """fit one seed; returns the win probability table (N, N)"""
     torch.manual_seed(seed)
-    np.random.seed(seed)
-    net = MatchupNet(id_features, pair_features.shape[-1], cfg.hidden, cfg.dropout).to(id_features.device)
+    net = MatchupNet(id_features, pair_features.shape[-1], cfg.hidden).to(id_features.device)
     per_id = [p for n, p in net.named_parameters() if n in ("free", "U", "V")]  # no weight decay
     rest = [p for n, p in net.named_parameters() if n not in ("free", "U", "V")]
     groups = [{"params": rest, "weight_decay": cfg.mlp_wd}, {"params": per_id, "weight_decay": 0}]

@@ -3,7 +3,6 @@
 epochs = 40
 arch = "cnx"
 width = 1.5
-depth = 2  # unused by cnx
 drop = 0.2
 optimizer = "adamw"
 lr = 0.002

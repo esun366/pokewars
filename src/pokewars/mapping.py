@@ -24,7 +24,18 @@ import torch.nn.functional as F
 from PIL import Image
 from scipy.optimize import linear_sum_assignment
 
-from pokewars.data import EXT_DIR, GRAY, MAPPING, MAPPING_TEMPLATES, TRUST, device, labeled_images, load_cache
+from pokewars.data import (
+    EXT_DIR,
+    GRAY,
+    MAPPING,
+    MAPPING_TEMPLATES,
+    N_IDS,
+    N_SPECIES,
+    TRUST,
+    device,
+    labeled_images,
+    load_cache,
+)
 from pokewars.masks import square_image
 from pokewars.net import make_net, normalize
 from pokewars.render import SIZE
@@ -45,7 +56,7 @@ def load_sprites(dev: str, folders=("art", "sprites")) -> tuple[torch.Tensor, to
     files are skipped"""
     sprites, dex0 = [], []
     for folder in folders:
-        for dex in range(1, 1026):
+        for dex in range(1, N_SPECIES + 1):
             for ext in ("png", "gif"):
                 path = EXT_DIR / folder / f"{dex}.{ext}"
                 if path.exists() and path.stat().st_size > 0:
@@ -87,7 +98,7 @@ def train_dex_classifier(steps: int, dev: str) -> torch.nn.Module:
     torch.manual_seed(0)
     sprites, dex0 = load_sprites(dev)
     log.info(f"sprites {tuple(sprites.shape)}")
-    net = make_net(1025).to(dev).to(memory_format=torch.channels_last)
+    net = make_net(N_SPECIES).to(dev).to(memory_format=torch.channels_last)
     opt = torch.optim.SGD(net.parameters(), lr=0.1, momentum=0.9, nesterov=True, weight_decay=5e-4)
     sched = torch.optim.lr_scheduler.OneCycleLR(opt, 0.1, total_steps=steps, pct_start=0.1)
     for step in range(steps):
@@ -110,13 +121,13 @@ def score_ids(net: torch.nn.Module, cache: dict, dev: str) -> np.ndarray:
     imgs = torch.tensor(cache["imgs"])
     lab_img, lab_id = labeled_images(cache)
     net.eval()
-    S = torch.zeros(1026, 1025)
+    S = torch.zeros(N_IDS, N_SPECIES)  # anonymous id x (dex - 1)
     with torch.autocast(dev, torch.bfloat16):
         for start in range(0, len(lab_img), 4096):
             x = normalize(imgs[lab_img[start : start + 4096]].to(dev)[:, None])
             logp = (F.log_softmax(net(x).float(), 1) + F.log_softmax(net(x.flip(3)).float(), 1)).cpu() / 2
             S.index_add_(0, torch.tensor(lab_id[start : start + 4096]), logp)
-    counts = np.bincount(lab_id, minlength=1026)[:, None]
+    counts = np.bincount(lab_id, minlength=N_IDS)[:, None]
     return (S.numpy() / np.maximum(counts, 1))[1:]
 
 
@@ -129,7 +140,7 @@ def map_ids_command(steps: int = 20000, cache: Path = Path("cache.npz"), out: Pa
     top1 = S.argmax(1)
     _, dex0 = linear_sum_assignment(-S)
     log.info(f"unique top dex {len(np.unique(top1))}; assignment = top dex for {(dex0 == top1).mean():.4f}")
-    np.savez(out, anon=np.arange(1, 1026), dex=dex0 + 1, S=S)
+    np.savez(out, anon=np.arange(1, N_IDS), dex=dex0 + 1, S=S)
 
 
 def trust_command(mapping: Path = MAPPING, templates: Path = MAPPING_TEMPLATES, out: Path = TRUST) -> None:

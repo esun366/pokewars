@@ -29,6 +29,7 @@ from pokewars.data import (
     MASK_WEIGHTS,
     MASKS,
     N_IDS,
+    N_SPECIES,
     SPLIT,
     TRUST,
     device,
@@ -49,7 +50,6 @@ class Recipe:
     epochs: int
     arch: str  # "resnet" or "cnx"
     width: float  # channel multiplier
-    depth: int  # resnet blocks per stage (unused by cnx)
     drop: float  # dropout before the last layer
     optimizer: str  # "sgd" (nesterov) or "adamw" (decays conv and linear weights only)
     lr: float  # peak of the one-cycle schedule
@@ -59,6 +59,7 @@ class Recipe:
     ema: float  # decay of the weight average used for prediction and saving
     rot: float  # real-image augmentation: max rotation in degrees
     scale: float  # real-image augmentation: log-range of zoom
+    depth: int = 2  # resnet blocks per stage (unused by cnx)
     flip: float = 0.5  # real-image augmentation: mirror probability
     masks: Path = MASKS  # source silhouettes (masks.py)
     mask_weights: Path = MASK_WEIGHTS  # per-mask render weights (masks.py)
@@ -112,7 +113,7 @@ def load_sources(recipe: Recipe, dev: str) -> Sources:
     """only trusted species are rendered, so a wrong mapping cannot fight the real labels"""
     masks, dex0 = load_masks(recipe.masks, dev)
     mapping = np.load(recipe.mapping)
-    dex_to_anon = np.zeros(1025, int)
+    dex_to_anon = np.zeros(N_SPECIES, int)  # indexed by dex - 1
     dex_to_anon[mapping["dex"] - 1] = mapping["anon"]
     trusted = torch.tensor(np.isin(dex0.cpu().numpy() + 1, np.load(recipe.trust)["dex"]), device=dev)
     weights = torch.tensor(np.load(recipe.mask_weights), device=dev).float()[trusted]
