@@ -119,6 +119,7 @@ than diversity. Then (both halves of the local test agree):
 | v13 | 83.13 | 81.37 | 1.76 |
 | v13c | 84.26 | 82.02 | 2.24 |
 | v14s | 86.39 | 83.47 | 2.92 |
+| v16 | 86.26 | 83.41 | 2.85 |
 
 The gap grows with every choice made on the same 8,000 local rows (sharpening, view set, member
 selection), because those choices fit the rows' noise. Decisions are now made on one half of the rows
@@ -131,6 +132,49 @@ and confirmed on the other (`soft_run.py eval` prints both halves); a single gap
 - near16 view set vs larger or per-model sets: no set beats it end to end (`fableB_notes.md`)
 - renderer variants on top of the level renderer: real-image ROT=60, 75% hard share and a 3:1 render
   share give no gain (`fable10_notes.md`)
+
+### Final round (night of Dec 6): composition, matchup refit, last screens
+
+Composition, split models only, refitted matchup table, local score with the tune / confirm halves:
+
+| Members | Local | Halves |
+|---|---|---|
+| v16: level-renderer ResNet + ConvNeXt | 86.46 | 86.83 / 86.09 |
+| ResNet + width-2.0 60-epoch ConvNeXt (in place of the ConvNeXt) | 86.84 | 87.57 / 86.15 |
+| v16 + a second ConvNeXt, same recipe (60 epochs) | 86.98 | 87.27 / 86.69 |
+| v16 + the width-2.0 ConvNeXt | 87.02 | 87.73 / 86.35 |
+| v16 + both extra ConvNeXts | **87.25** | 87.69 / 86.83 |
+| two ConvNeXts, no ResNet | 86.42 | 87.13 / 85.75 |
+
+More ConvNeXt seeds keep helping on both halves, and the ResNet still adds diversity, so the final
+ensemble is one ResNet pair and three ConvNeXt pairs (`MODELS.md`). Single models: width-2.0 60-epoch
+ConvNeXt 98.19%, width-1.5 60-epoch 98.15% (98.04% at epoch 40), original width-1.5 40-epoch 98.11%.
+
+Matchup refit: refitting the table on pseudo pairs inferred by two earlier ResNets lowers its
+true-identity RMSE from 0.219 to 0.193 and raises the local score by 0.20 on both halves with frozen
+classifiers (86.26 -> 86.46). A table refit on pairs from the v16 ensemble itself gains only 0.09.
+
+Error analysis of v16 (local test): 119 wrong-pair rows (1.49%) carry 74% of the squared error; in
+117 of them one image is wrong. 92% of the wrong images are hard-level (58% of all images), with
+blur above 1 px in 51% (14% of controls) and rotation above 60 degrees in 47% (18%). Near-duplicate
+silhouettes (dex 100/101/577/830, 963/964, 841/842; mask overlap 0.80 to 0.96) cause about 10%.
+
+Screens that did not help (paired, same seed and starting point unless noted):
+
+| Idea | Result |
+|---|---|
+| ConvNeXt weighted 1.5x to 3x in the average | worse on both halves (it is overconfident when wrong) |
+| sharpening 1.5 to 3, top-k 10 to 40, reservation rounds 0 to 8, sigma 0.5 to 2 | flat or worse |
+| shrinking predictions toward 5 | fitted scale 0.997: no effect |
+| hard-level blur cap 1.1 -> 1.4 px (3-epoch fine-tune) | 97.61% vs 97.74% control |
+| leaving dex 577 out of the renders, or trusting only uncontested assignments | near-duplicate cluster errors 29 and 31 vs 30 control |
+| exact-only fine-tune (flips and 90-degree turns only, from the teammates' notes) | best 97.51% vs 97.65% before |
+| two full-data models only (no split twins) | Kaggle 83.02 vs 83.41 |
+| stochastic depth 0.1 in the ConvNeXt (60 epochs) | 98.29% vs 98.15%; not adopted, as it would mean retraining every ConvNeXt |
+
+Cleaned-code retrain: the refactored package reproduces v16 exactly (local 86.26) and the saved
+models' accuracy; a fresh ConvNeXt from it reaches 98.10% (the original recipe 98.11%), and the
+fresh ResNet leads the original run early (82.4% vs 80.8% at epoch 5).
 
 v11's two new pieces:
 - level renderer (`src/fable10_render.py`, `RENDER=lv`): real images come in difficulty levels where
