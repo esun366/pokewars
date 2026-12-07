@@ -1,7 +1,42 @@
-# Pokewars: key insights
+# Pokewars: everything we learned
 
-In order of impact. Numbers are local-test scores (8,000 held-out labeled battles) unless marked
-Kaggle. Images are 32x32 grayscale; gray levels below are on a 0-255 scale.
+The master document: results, how the data works, every technique with its settings, what did not
+help, and general lessons. Numbers are local-test scores (8,000 held-out labeled battles) unless
+marked Kaggle. Images are 32x32 grayscale; gray levels are on a 0-255 scale.
+
+## Results
+
+| Build | Kaggle public | What changed |
+|---|---|---|
+| first team submission | 60.85 | |
+| 3-CNN ensemble + matchup model | 69.71 | |
+| 30-model ensemble + pair reservation + synthetic renders | 78.70 | |
+| level renderer + 16-view test-time augmentation | 81.37 | |
+| drop 6 weak legacy models | 82.02 | crossed Raichu (81.46) |
+| + ConvNeXt with AdamW (8 models) | 83.47 | |
+| simplified to 1 ResNet pair + 1 ConvNeXt pair | 83.41 | |
+| + a bigger ConvNeXt pair, refitted matchup table | 84.24 | |
+| **retrained from clean code: 1 ResNet + 4 ConvNeXt pairs, newest pseudo labels** | **84.82** | final |
+
+The pipeline in one line: identify both Pokemon in each battle (about 98% per image), predict the
+score for every possible pair (0.19 error with true identities), and average each battle's score over
+its likely pairs under the dataset's pairing rules.
+
+## 0. How the data works (read this first)
+
+- **The anonymous ids are the real species.** The 1,025 ids map one-to-one to Pokedex numbers: train
+  a classifier on rendered PokeAPI sprites, score every labeled image, then solve an assignment
+  problem (each Pokedex number used once). An independent template-matching method agreed on all 649
+  ids where both were confident. This unlocks real stats, types and movesets for the matchup model.
+- **Hidden rules** (hold on every labeled row):
+  - the first id is always smaller than the second
+  - each pair of species appears at most once across train and test
+  - every test image appears in exactly one test row
+  - scores are exactly 10 x wins / 2048
+- **Where the error is.** About 1.5% of battles get the wrong pair, and they carry about 75% of the
+  squared error; the matchup model is not the bottleneck. Wrong images are 92% hard-level (blur above
+  1 px in half of them, rotation above 60 degrees in half). About 10% of the error is near-identical
+  silhouettes (for example Voltorb, Electrode and Solosis), which no setting fixed.
 
 ## 1. The source images are PokeAPI official artwork plus HOME renders, including alternate forms
 
@@ -68,7 +103,7 @@ The ResNet it is ensembled with:
 
 Both train on the labeled images plus pseudo labels (below) plus the renders.
 
-## 4. "near16" test-time views
+## 4. 16-view test-time augmentation
 
 - Classify each image 16 times and average the probabilities. The 16 views are the image and its
   mirror, each in 8 versions:
@@ -143,4 +178,47 @@ Both train on the labeled images plus pseudo labels (below) plus the renders.
   local, 84.82 Kaggle, our best. The previous best, 1 ResNet pair + 2 ConvNeXt pairs on older
   labels, scored 87.02 local and 84.24 Kaggle. The Raichu benchmark is 81.46.
 - Each "pair" is one model trained without the local-test battles (to score it) and one trained on
-  all labeled data; the submission averages both.
+  all labeled data; the submission averages both. Using only the full-data models cost 0.39 on
+  Kaggle, so both stay.
+- Keep equal weights. Weighting the ConvNeXt higher lowered the score on both halves: it is
+  overconfident when wrong.
+
+## 9. Validation: trust it, but not too much
+
+- Hold out battles whose images no model trains on (8,000 rows here); score every change on it.
+- Every choice tuned on the same rows fits their noise: the local score drifted from 1.45 to about 3
+  points above Kaggle. Decide on one half of the rows and confirm on the other.
+- Judge changes by the end score, not by per-image accuracy: a test-time view set with the same
+  accuracy scored 0.4 lower end to end.
+- Submit chosen candidates to Kaggle rather than probing it with many variants.
+
+## 10. What did not help
+
+| Idea | Result |
+|---|---|
+| classifiers trained on textured sprite renders | 86-88%, far below silhouette renders |
+| template matching or prototype matching against artwork | hurt |
+| a generative re-ranker fitting the top-5 candidates' silhouettes | 76% vs 90% for the classifier |
+| pretraining on renders only, then fine-tuning on real images | 88.6% vs 91.8% for mixed batches |
+| wide-rotation or 90-degree-turn test-time views | lose to the 16 gentle views |
+| fine-tuning with exact transforms only (flips and 90-degree turns) | 97.51% vs 97.65% |
+| a higher blur ceiling for the hard level (1.4 px) | 97.61% vs 97.74% |
+| dropping or re-trusting near-duplicate species in the renders | no change |
+| weighting the ConvNeXt higher; sharpening above power 2; fewer or more candidates | flat or worse |
+| shrinking predictions toward 5 | fitted scale 0.997: no effect |
+| literal battle simulators for the matchup | 3.25 error at best vs 0.19 |
+| stochastic depth in the ConvNeXt | +0.14 per image, not worth retraining for |
+
+## 11. General lessons
+
+1. **Learn how the data was made before tuning models.** Reproducing the generator (sources and
+   degradation levels) beat every modelling trick.
+2. **Measure where the error comes from first.** Recognition, not scoring, held 75% of it.
+3. **Use the structure in the data.** Pairing rules, fixed counts and orderings are free information.
+4. **Prune ensembles.** With equal weights a weak model votes like a strong one; re-check membership
+   whenever a clearly stronger model arrives.
+5. **Prefer diversity to repetition**, but extra seeds of the strongest family still pay.
+6. **Re-test dead ends when the setup changes.** ConvNeXt "failed" only because of its optimizer.
+7. **Pseudo-label the test data** if the rules allow; the gain may be invisible locally.
+8. **Keep the code clean enough to retrain from scratch.** The best result came from a full retrain
+   with the cleaned code.
