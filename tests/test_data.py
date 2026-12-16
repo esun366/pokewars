@@ -9,7 +9,7 @@ def test_load_probs_averages_runs_and_sharpens(tmp_path):
     for name, P in (("a", a), ("b", b)):
         (tmp_path / name).mkdir()
         np.savez(tmp_path / name / "probs.npz", P=P)
-    mean = (a + b) / 2  # (0, 0.75, 0.25)
+    mean = (a + b) / 2
     np.testing.assert_allclose(load_probs([tmp_path / "a", tmp_path / "b"], 2.0), mean**2 / (mean**2).sum())
 
 

@@ -1,20 +1,3 @@
-"""Map the 1,025 anonymous ids to real Pokedex numbers.
-
-Why: the anonymous ids are the real species, and the map unlocks two things. The matchup model
-uses real types, stats, movesets and abilities (RMSE with true ids 0.74 -> about 0.2),
-and the synthetic renders of real silhouettes need an anonymous id as their label.
-
-How: a dex classifier trained only on noisy textured renders of PokeAPI sprites scores every
-labeled real image; each anonymous id's mean log-probability over its images gives a 1,025 x
-1,025 score matrix, solved as an assignment problem (each dex used once). An independent template
-matcher (an earlier script; its output is the precomputed input mapping_templates.npz) agrees on all
-649 ids where both are confident.
-Writes mapping.npz: anon, dex, S (the score matrix).
-
-One-time setup (`pokewars setup map-ids`, `pokewars setup trust`): both outputs are precomputed
-inputs in artifacts/, so a reader of the main pipeline can skip this module.
-"""
-
 import logging
 from pathlib import Path
 
@@ -45,16 +28,12 @@ log = logging.getLogger(__name__)
 
 
 def _alpha_and_gray(path: Path) -> np.ndarray:
-    """(2, RENDER_SIZE, RENDER_SIZE) alpha and luminance of a sprite through masks.square_image"""
     rgba = np.array(square_image(Image.open(path).convert("RGBA"))).astype(np.float32) / GRAY
     gray = rgba[..., :3] @ [0.299, 0.587, 0.114]
     return np.stack([rgba[..., 3], gray]).astype(np.float32)
 
 
 def load_sprites(dev: str) -> tuple[torch.Tensor, torch.Tensor]:
-    """alpha and gray (n, 2, RENDER_SIZE, RENDER_SIZE) of every <dex>.png (or .gif, first frame)
-    under EXT_DIR/art and EXT_DIR/sprites, and dex - 1 per sprite; the folders cover different
-    generations, so missing files are skipped"""
     sprites, dex0 = [], []
     for folder in ("art", "sprites"):
         for dex in range(1, N_SPECIES + 1):
@@ -67,13 +46,11 @@ def load_sprites(dev: str) -> tuple[torch.Tensor, torch.Tensor]:
     return torch.tensor(np.stack(sprites)).to(dev), torch.tensor(dex0, device=dev)
 
 
-# mirror, rotation up to 60 deg, kornia scale (1/1.15, 1/0.65): the sprite is drawn at 0.87 to
-# 1.54 of the frame side; shift up to 10% of the side
 SPRITE_POSE = K.AugmentationSequential(
     K.RandomHorizontalFlip(),
     K.RandomAffine(degrees=60, translate=(0.1, 0.1), scale=(1 / 1.15, 1 / 0.65), p=1.0),
 )
-WHITE_SPECKS = 0.0025  # share of pixels set to white
+WHITE_SPECK_SHARE = 0.0025
 
 
 def _per_image_uniform(n: int, low: float, high: float, device) -> torch.Tensor:
@@ -81,8 +58,6 @@ def _per_image_uniform(n: int, low: float, high: float, device) -> torch.Tensor:
 
 
 def render_textured(sprites: torch.Tensor, n: int) -> tuple[torch.Tensor, torch.Tensor]:
-    """n noisy SIZE x SIZE renders in [0, 1] of random sprites with some of their texture, and the
-    row of each"""
     dev = sprites.device
     rows = torch.randint(0, len(sprites), (n,), device=dev)
     alpha, gray = F.interpolate(SPRITE_POSE(sprites[rows]), size=SIZE, mode="area").split(1, dim=1)
@@ -91,12 +66,11 @@ def render_textured(sprites: torch.Tensor, n: int) -> tuple[torch.Tensor, torch.
     texture = _per_image_uniform(n, 0.0, 0.5, dev)
     img = background * (1 - alpha) + (silhouette + texture * (gray - 0.5)) * alpha
     img = img + _per_image_uniform(n, 0.06, 0.18, dev) * torch.randn_like(img)
-    img = torch.where(torch.rand_like(img) < WHITE_SPECKS, 1.0, img)
+    img = torch.where(torch.rand_like(img) < WHITE_SPECK_SHARE, 1.0, img)
     return img.clamp(0, 1), rows
 
 
 def train_dex_classifier(steps: int, dev: str) -> torch.nn.Module:
-    """a ResNet over the 1,025 Pokedex numbers, trained only on textured sprite renders"""
     torch.manual_seed(0)
     sprites, dex0 = load_sprites(dev)
     log.info(f"sprites {tuple(sprites.shape)}")
@@ -119,11 +93,10 @@ def train_dex_classifier(steps: int, dev: str) -> torch.nn.Module:
 
 @torch.no_grad()
 def score_ids(net: torch.nn.Module, cache: dict, dev: str) -> np.ndarray:
-    """(1025 anonymous ids, 1025 dex) mean log-probability over each id's labeled images, mirror-averaged"""
     imgs = torch.tensor(cache["imgs"])
     lab_img, lab_id = labeled_images(cache)
     net.eval()
-    S = torch.zeros(N_IDS, N_SPECIES)  # anonymous id x (dex - 1)
+    S = torch.zeros(N_IDS, N_SPECIES)
     with torch.autocast(dev, torch.bfloat16):
         for start in range(0, len(lab_img), 4096):
             x = normalize(imgs[lab_img[start : start + 4096]].to(dev)[:, None])
@@ -134,7 +107,7 @@ def score_ids(net: torch.nn.Module, cache: dict, dev: str) -> np.ndarray:
 
 
 def map_ids_command(steps: int = 20000, cache: Path = Path("cache.npz"), out: Path = MAPPING) -> None:
-    """Train the dex classifier on sprite renders and assign a Pokedex number to every anonymous id."""
+    """Assign a Pokedex number to every anonymous id."""
     torch.backends.cudnn.benchmark = True
     dev = device()
     net = train_dex_classifier(steps, dev)
@@ -146,12 +119,7 @@ def map_ids_command(steps: int = 20000, cache: Path = Path("cache.npz"), out: Pa
 
 
 def trust_command(out: Path = TRUST) -> None:
-    """Write the Pokedex numbers whose mapping is trusted enough to render.
-
-    Trusted: the assignment matches the id's own best dex (1,017 ids), or the template matcher's
-    independent mapping (the precomputed input mapping_templates.npz) agrees with
-    it (3 more; 1,020 in all).
-    """
+    """Write the Pokedex numbers whose mapping is trusted enough to render."""
     m = np.load(MAPPING)
     trusted = m["S"].argmax(1) + 1 == m["dex"]
     trusted |= np.load(MAPPING_TEMPLATES)["dex"] == m["dex"]

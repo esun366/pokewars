@@ -1,24 +1,3 @@
-"""The matchup model: a score table T[a, b] for every pair of anonymous ids.
-
-Why: test rows hold pairs never seen in training, so their scores must be predicted from what
-is known about each Pokemon. Through the id -> Pokedex map (mapping.py) the model sees real
-types, base stats, movesets and abilities; a per-id strength model alone is useless (RMSE 3.6)
-and this one reaches RMSE 0.22 with true ids (0.19 when refit on refreshed pseudo pairs, as the
-precomputed tables are). Its design was found by an automated search over model variants.
-
-logit(a, b) = g(a, b) - g(b, a) + s_a - s_b + U_a.V_b - U_b.V_a, antisymmetric by construction.
-g = MLP([h_a, h_b, P_ab, P_ba]); h = encoder(per-Pokemon features: stats, types, learnset
-type/power profile, abilities) + a free per-id embedding. P = directional pair features from a
-level-50 damage model (best move per class with same-type bonus, type effectiveness and
-accuracy, fraction of HP per hit, priority hits, speed order). Weighted binary cross-entropy on
-y/10, pseudo pairs (`pokewars pseudo-pairs`) weighted by w * pseudo_weight; mean of seeds.
-
-`pokewars matchup split artifacts/table_split.npy --pseudo-pairs artifacts/pseudo_pairs_split.npz`
-fits on labeled rows outside the local test split (for `evaluate`);
-`pokewars matchup full artifacts/table_full.npy --pseudo-pairs artifacts/pseudo_pairs_full.npz`
-fits on all labeled rows (for `submit`).
-"""
-
 import dataclasses
 import logging
 from pathlib import Path
@@ -36,12 +15,10 @@ log = logging.getLogger(__name__)
 
 @dataclasses.dataclass(frozen=True)
 class MatchupConfig:
-    """the best settings the search found"""
-
     hidden: int = 1024
     epochs: int = 100
     seeds: int = 3
-    emb_l2: float = 1e-4  # l2 on the free embeddings and latent factors of the ids in a batch
+    emb_l2: float = 1e-4
     pseudo_weight: float = 0.5
     lr: float = 2e-3
     mlp_wd: float = 0.05
@@ -49,8 +26,6 @@ class MatchupConfig:
 
 
 def real_features(dex: np.ndarray):
-    """types (N, 2), base stats (N, 6) and the 19x19 type chart per anonymous id from PokeAPI csvs;
-    dex: Pokedex number per anonymous id (index 0 unused); type 0 = none"""
     pt = pd.read_csv(EXT_DIR / "pokemon_types.csv").query(f"pokemon_id <= {N_SPECIES}")
     types = np.zeros((N_IDS, 2), int)
     types[pt.pokemon_id, pt.slot - 1] = pt.type_id
@@ -64,15 +39,11 @@ def real_features(dex: np.ndarray):
 
 
 def with_anon(table: pd.DataFrame, dex: np.ndarray) -> pd.DataFrame:
-    """the rows of a per-species PokeAPI table whose species has an anonymous id, with that id"""
     anon_of_dex = pd.Series(np.arange(1, N_IDS), index=dex[1:])
     return table.assign(anon=table.pokemon_id.map(anon_of_dex)).dropna(subset=["anon"])
 
 
 def move_profiles(dex: np.ndarray, types: np.ndarray):
-    """best power x accuracy x same-type bonus (power capped at 150) per anonymous id, move type and
-    class (physical, special), over (all learn methods, level-up only); and the same for priority
-    moves. Both (2, N, 19, 2)."""
     moves = pd.read_csv(EXT_DIR / "moves.csv")
     moves = moves[moves.power.notna() & moves.damage_class_id.isin([2, 3])]
     columns = ["pokemon_id", "move_id", "pokemon_move_method_id"]
@@ -92,8 +63,6 @@ def move_profiles(dex: np.ndarray, types: np.ndarray):
 
 
 def ability_onehots(dex: np.ndarray) -> np.ndarray:
-    """(N, 2 x abilities held by at least 4 species): one column for the regular and one for the
-    hidden form of each ability"""
     held = with_anon(pd.read_csv(EXT_DIR / "pokemon_abilities.csv"), dex)
     counts = held.ability_id.value_counts()
     keep = np.sort(counts.index[counts >= 4].values)
@@ -105,8 +74,6 @@ def ability_onehots(dex: np.ndarray) -> np.ndarray:
 
 
 def build_features(dex: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
-    """per-id features (N, F) and standardised pair features (N, N, K) for Pokedex numbers `dex`
-    (per anonymous id, index 0 unused); N = N_IDS throughout this module"""
     types, stats, chart = real_features(dex)
     prof, prio = move_profiles(dex, types)
     id_features = pokemon_features(stats, types, prof, prio, ability_onehots(dex))
@@ -114,16 +81,13 @@ def build_features(dex: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
 
 
 def level50(stats: np.ndarray) -> np.ndarray:
-    """stats at level 50 with neutral natures: hp + 75.5, the others + 20.5"""
     L = stats + 20.5
     L[:, 0] = stats[:, 0] + 75.5
     return L
 
 
 def damage_features(profile: np.ndarray, L: np.ndarray, defense: np.ndarray) -> list:
-    """log fraction of the defender's hp per hit for the best physical and special move, and the
-    best of both; each (N_attacker, N_defender)"""
-    best = np.max(profile[:, :, None, :] * defense[None, :, :, None], axis=1)  # (N, N, class)
+    best = np.max(profile[:, :, None, :] * defense[None, :, :, None], axis=1)
     attack, defend = L[:, [1, 3]], L[:, [2, 4]]
     damage = (22.0 * best * (attack[:, None, :] / defend[None, :, :]) / 50 + 2 * (best > 0)) * 0.925
     fraction = damage / L[None, :, 0:1]
@@ -131,15 +95,14 @@ def damage_features(profile: np.ndarray, L: np.ndarray, defense: np.ndarray) -> 
 
 
 def pair_features(types, stats, chart, prof, prio) -> np.ndarray:
-    """directional features of a against b (N, N, K) from a level-50 damage model"""
     L = level50(stats)
-    defense = chart[:, types[:, 0]] * np.where(types[:, 1] > 0, chart[:, types[:, 1]], 1.0)  # (19, N)
+    defense = chart[:, types[:, 0]] * np.where(types[:, 1] > 0, chart[:, types[:, 1]], 1.0)
     defense[0] = 0
     pair = []
-    for pool in range(2):  # all learnable moves, level-up moves
+    for pool in range(2):
         pair += damage_features(prof[pool], L, defense) + damage_features(prio[pool], L, defense)
-    pair.append(np.log2(np.maximum(defense[types[:, 0]], defense[types[:, 1]]) + 0.125))  # own types
-    pair.append((prof[0].max(-1)[:, :, None] * (defense[None] >= 2) > 0).any(1).astype(float))  # coverage
+    pair.append(np.log2(np.maximum(defense[types[:, 0]], defense[types[:, 1]]) + 0.125))
+    pair.append((prof[0].max(-1)[:, :, None] * (defense[None] >= 2) > 0).any(1).astype(float))
     speed = L[:, 5]
     pair += [np.tanh((speed[:, None] - speed[None, :]) / 10.0), np.log(speed[:, None] / speed[None, :])]
     pair += [
@@ -151,8 +114,6 @@ def pair_features(types, stats, chart, prof, prio) -> np.ndarray:
 
 
 def standardize(features: np.ndarray) -> np.ndarray:
-    """standardise each pair feature with the mean and sd over the real pairs; the unused id 0's
-    raw features are set to 0 first (so after standardising they are -mean / sd, never used)"""
     features[0] = 0
     features[:, 0] = 0
     real = features[1:, 1:].reshape(-1, features.shape[-1])
@@ -160,7 +121,6 @@ def standardize(features: np.ndarray) -> np.ndarray:
 
 
 def pokemon_features(stats, types, prof, prio, abilities) -> np.ndarray:
-    """log stats, stat total, types, move profiles, has a priority move, abilities (N, F)"""
     log_stats = np.log(stats[1:])
     S = (np.log(np.maximum(stats, 1)) - log_stats.mean(0)) / log_stats.std(0)
     type_hot = np.zeros((N_IDS, 19))
@@ -176,8 +136,6 @@ def pokemon_features(stats, types, prof, prio, abilities) -> np.ndarray:
 
 
 class MatchupNet(nn.Module):
-    """the logit of the module docstring: s, U, V are the per-id strength and latent factors"""
-
     def __init__(self, id_features: torch.Tensor, n_pair: int, hidden: int, emb: int = 32, rank: int = 16):
         super().__init__()
         self.enc = nn.Sequential(nn.Linear(id_features.shape[1], 128), nn.GELU(), nn.Linear(128, emb))
@@ -200,7 +158,6 @@ class MatchupNet(nn.Module):
         return self.enc(self.id_features) + self.free
 
     def forward(self, a, b, pair_features, H=None):
-        """logit that a beats b; H: the embeddings, when computed once for many calls"""
         H = self.embed() if H is None else H
         ha, hb, pab, pba = H[a], H[b], pair_features[a, b], pair_features[b, a]
         g_ab = self.mlp(torch.cat([ha, hb, pab, pba], -1)).squeeze(-1)
@@ -211,8 +168,6 @@ class MatchupNet(nn.Module):
 
 @dataclasses.dataclass
 class Battles:
-    """training battles as tensors: first and second id, score y in [0, 10], loss weight"""
-
     first: torch.Tensor
     second: torch.Tensor
     score: torch.Tensor
@@ -220,13 +175,11 @@ class Battles:
 
 
 def train_one(id_features, pair_features, battles: Battles, seed: int, cfg: MatchupConfig) -> torch.Tensor:
-    """fit one seed; returns the win probability table (N, N)"""
     torch.manual_seed(seed)
     net = MatchupNet(id_features, pair_features.shape[-1], cfg.hidden).to(id_features.device)
-    # no weight decay; the per-id strength s is not in this group and keeps weight decay
-    per_id = [p for n, p in net.named_parameters() if n in ("free", "U", "V")]
-    rest = [p for n, p in net.named_parameters() if n not in ("free", "U", "V")]
-    groups = [{"params": rest, "weight_decay": cfg.mlp_wd}, {"params": per_id, "weight_decay": 0}]
+    no_decay = [p for n, p in net.named_parameters() if n in ("free", "U", "V")]
+    decay = [p for n, p in net.named_parameters() if n not in ("free", "U", "V")]
+    groups = [{"params": decay, "weight_decay": cfg.mlp_wd}, {"params": no_decay, "weight_decay": 0}]
     opt = torch.optim.AdamW(groups, lr=cfg.lr)
     n = len(battles.first)
     sched = torch.optim.lr_scheduler.OneCycleLR(
@@ -249,7 +202,6 @@ def train_one(id_features, pair_features, battles: Battles, seed: int, cfg: Matc
 
 @torch.no_grad()
 def win_table(net: MatchupNet, pair_features: torch.Tensor) -> torch.Tensor:
-    """(N, N) probability that a beats b, row by row"""
     net.eval()
     dev = pair_features.device
     T = torch.zeros(N_IDS, N_IDS, device=dev)
@@ -260,8 +212,6 @@ def win_table(net: MatchupNet, pair_features: torch.Tensor) -> torch.Tensor:
 
 
 def training_battles(pairs: dict, pseudo: dict | None, cfg: MatchupConfig, dev: str) -> Battles:
-    """labeled pairs (weight 1) and pseudo pairs (weight confidence * pseudo_weight), from dicts of
-    a, b, y (and w for pseudo pairs)"""
     pseudo = pseudo or dict(a=np.zeros(0, int), b=np.zeros(0, int), y=np.zeros(0), w=np.zeros(0))
     a, b = (torch.tensor(np.concatenate([pairs[k], pseudo[k]]), device=dev).long() for k in "ab")
     y = np.concatenate([pairs["y"], pseudo["y"]]).astype(np.float32)
@@ -272,7 +222,6 @@ def training_battles(pairs: dict, pseudo: dict | None, cfg: MatchupConfig, dev: 
 def fit_table(
     id_features: np.ndarray, pair_features: np.ndarray, pairs: dict, pseudo: dict | None, cfg: MatchupConfig
 ) -> np.ndarray:
-    """score table (N, N) from labeled pairs (a, b, y) and optional pseudo pairs (a, b, y, w)"""
     dev = device()
     id_features, pair_features = (
         torch.tensor(id_features, device=dev),
@@ -287,7 +236,6 @@ def fit_table(
 
 
 def dex_of_anon(mapping: Path) -> np.ndarray:
-    """Pokedex number per anonymous id (index 0 unused)"""
     m = np.load(mapping)
     dex = np.zeros(N_IDS, int)
     dex[m["anon"]] = m["dex"]
@@ -297,12 +245,7 @@ def dex_of_anon(mapping: Path) -> np.ndarray:
 def matchup_command(
     mode: str, out: Path, pseudo_pairs: Path | None = None, cache: Path = Path("cache.npz")
 ) -> None:
-    """Fit the matchup score table of every pair of anonymous ids.
-
-    mode: "split" leaves out the local test rows and prints the true-id RMSE on them; "full"
-    uses every labeled row. pseudo_pairs: from `pokewars pseudo-pairs`; leave out for the first
-    fit.
-    """
+    """Fit the score table; mode is "split" (no local test rows) or "full"."""
     if mode not in ("split", "full"):
         raise ValueError("mode must be split or full")
     c = load_cache(cache)

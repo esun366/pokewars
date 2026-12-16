@@ -1,14 +1,4 @@
-"""Golden outputs: proof that a refactor leaves training and prediction outputs unchanged.
-
-`python tests/golden.py record DIR` saves outputs of the current code; `python tests/golden.py
-check DIR` recomputes them and requires exact equality (sha256 for the submission CSV,
-np.array_equal for arrays). Runs on CPU with deterministic algorithms. Needs the course data cache
-and the v16 probs, so it is not part of the pytest suite:
-
-  POKEWARS_GOLDEN_CACHE   cache.npz of the full data
-  POKEWARS_GOLDEN_RUNS    folder with v16 run dirs lvd, cnx (split) and lvdfull, cnxfull (full)
-  POKEWARS_GOLDEN_CSV     folder with the PokeAPI csvs (for the matchup features)
-"""
+# usage: golden.py record DIR before a change, golden.py check DIR after it
 
 import hashlib
 import os
@@ -25,7 +15,7 @@ CACHE = Path(os.environ["POKEWARS_GOLDEN_CACHE"])
 RUNS = Path(os.environ["POKEWARS_GOLDEN_RUNS"])
 os.environ.setdefault("POKEWARS_EXT", os.environ["POKEWARS_GOLDEN_CSV"])
 os.environ.setdefault("POKEWARS_DATA", str(REPO / "data"))
-os.chdir(REPO)  # artifacts/ and data/ are relative to the repo root
+os.chdir(REPO)
 
 from pokewars import data, matchup, net, predict, render, train  # noqa: E402
 
@@ -36,11 +26,9 @@ torch.set_num_threads(4)
 
 
 def prediction(out: dict) -> None:
-    """per-row soft-reservation predictions, the submission csv, pseudo pairs and labels"""
     cache = data.load_cache(CACHE)
     split, full = [RUNS / "lvd", RUNS / "cnx"], [RUNS / "lvdfull", RUNS / "cnxfull"]
-    settings = [predict.ReservationSettings()] if hasattr(predict, "ReservationSettings") else []  # c2d9d8a
-    local = predict.reserve_rows(split, REPO / "artifacts/table_split.npy", cache, True, *settings)
+    local = predict.reserve_rows(split, REPO / "artifacts/table_split.npy", cache, True)
     out["local_pred"], out["local_pair"] = local.pred, local.pair
     with tempfile.TemporaryDirectory() as tmp:
         csv = Path(tmp) / "submission.csv"
@@ -59,7 +47,6 @@ def prediction(out: dict) -> None:
 
 
 def small_cache(path: Path) -> None:
-    """the first 3,000 training rows and their images, no test rows"""
     c = data.load_cache(CACHE)
     rows = np.arange(3000)
     used = np.unique(np.concatenate([c["tr1"][rows], c["tr2"][rows]]))
@@ -71,7 +58,6 @@ def small_cache(path: Path) -> None:
 
 
 def training(out: dict) -> None:
-    """weights and probs of a 2-epoch run of each recipe, shrunk, on a small cache"""
     with tempfile.TemporaryDirectory() as tmp:
         tmp = Path(tmp)
         small_cache(tmp / "cache.npz")
@@ -80,11 +66,7 @@ def training(out: dict) -> None:
             text = (REPO / "configs" / f"{name}.toml").read_text()
             text = text.replace("width = 2.0", "width = 0.25").replace("width = 1.5", "width = 0.25")
             text = text.replace("epochs = 80", "epochs = 2").replace("epochs = 40", "epochs = 2")
-            if "label_smoothing" not in train.Recipe.__dataclass_fields__:  # dropped after c2d9d8a; it was 0
-                text = text.replace("label_smoothing = 0.0\n", "")
-            elif "label_smoothing" not in text:
-                text += "\nlabel_smoothing = 0.0"
-            (tmp / f"{name}.toml").write_text(text + "\n")
+            (tmp / f"{name}.toml").write_text(text)
             os.chdir(tmp)
             run = train.train_command(tmp / f"{name}.toml", 7, full=True, cache=tmp / "cache.npz")
             os.chdir(REPO)
@@ -106,7 +88,6 @@ def views_and_renders(out: dict) -> None:
 
 
 def matchup_fit(out: dict) -> None:
-    """a 1-seed, 2-epoch, narrow refit of the split table"""
     c = data.load_cache(CACHE)
     lab = np.where(c["id1"] >= 0)[0]
     keep = ~np.isin(lab, np.load(REPO / "artifacts/split.npz")["test_rows"])

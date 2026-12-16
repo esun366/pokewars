@@ -1,18 +1,3 @@
-"""Identity classifiers for 32x32 grayscale silhouettes, their input scaling, training augmentation
-and test-time views.
-
-Why two architectures: the final ensemble pairs a ResNet (width 2.0, 3 blocks per stage: 97.4%
-held-out top-1 with the level renderer) with a ConvNeXt (98.1%; it needs AdamW, since with SGD
-its 1e-6 layer scales never move); they make different errors. Both keep a stride-1 3x3 stem,
-since the inputs are only 32x32 (timm's models downsample 4x in the stem).
-
-Why 16-view test-time augmentation: the mean of class probabilities over 16 near-identity views
-(flips x small turns, zoom-out, light blur, lower contrast) gives +0.3 to +0.6 top-1 per model;
-wider rotations hurt.
-
-Module attribute names (b, sc, f, g) are part of the saved checkpoints' keys.
-"""
-
 import numpy as np
 import torch
 import torch.nn.functional as F
@@ -33,9 +18,8 @@ def _conv_block(cin: int, cout: int, stride: int) -> nn.Sequential:
     )
 
 
+# saved checkpoints use the attribute names b, sc, f and g as keys
 class Res(nn.Module):
-    """residual block: two 3x3 convs, 1x1 projection shortcut when the shape changes"""
-
     def __init__(self, cin: int, cout: int, stride: int):
         super().__init__()
         self.b = _conv_block(cin, cout, stride)
@@ -48,8 +32,6 @@ class Res(nn.Module):
 
 
 class CnxBlock(nn.Module):
-    """convnext block with batchnorm: depthwise 7x7, 4x pointwise expansion, scaled residual"""
-
     def __init__(self, dim: int):
         super().__init__()
         self.f = nn.Sequential(
@@ -70,8 +52,6 @@ def _stage_widths(width: float) -> list[int]:
 
 
 def make_cnx(n_out: int, width: float, drop: float) -> nn.Sequential:
-    """convnext: stride-1 stem keeps the full 32x32 detail; stages at 32, 16, 8, 4 px with
-    (2, 2, 6, 2) blocks"""
     dims = _stage_widths(width)
     layers = [nn.Conv2d(1, dims[0], 3, 1, 1, bias=False), nn.BatchNorm2d(dims[0])]
     for k, (dim, blocks) in enumerate(zip(dims, (2, 2, 6, 2), strict=True)):
@@ -83,13 +63,12 @@ def make_cnx(n_out: int, width: float, drop: float) -> nn.Sequential:
 
 
 def make_resnet(n_out: int, width: float, drop: float, depth: int) -> nn.Sequential:
-    """resnet with `depth` residual blocks per stage (2 is resnet-18-like); stages at 32, 16, 8, 4 px"""
     dims = _stage_widths(width)
     layers, cin = [], dims[0]
     for cout, stride in zip(dims, (1, 2, 2, 2), strict=True):
         layers += [Res(cin, cout, stride)] + [Res(cout, cout, 1) for _ in range(depth - 1)]
         cin = cout
-    # build the stem last to keep the initialization order of the submitted models
+    # building the stem earlier would change the seeded initial weights
     stem = [nn.Conv2d(1, dims[0], 3, 1, 1, bias=False), nn.BatchNorm2d(dims[0]), nn.GELU()]
     head = [nn.AdaptiveAvgPool2d(1), nn.Flatten(), nn.Dropout(drop), nn.Linear(dims[-1], n_out)]
     return nn.Sequential(*stem, *layers, *head)
@@ -103,21 +82,18 @@ def make_net(n_out: int, arch: str = "resnet", width: float = 1.0, drop: float =
     raise ValueError(f"unknown arch {arch!r}")
 
 
-MEAN, STD = 0.65, 0.22  # of the dataset images, intensity in [0, 1]
-PAD = 1.5  # normalised value warps pad with, near the light background
+MEAN, STD = 0.65, 0.22
+PAD = 1.5
 
 
 def normalize(x: torch.Tensor) -> torch.Tensor:
-    """gray levels (uint8 images, or floats in 0..GRAY) -> network input"""
     return (x.float() / GRAY - MEAN) / STD
 
 
-MAX_SHIFT = 0.15  # affine-grid units (the image spans 2): 2.4 px on a 32 px image
+MAX_SHIFT = 0.15  # in affine-grid units, where the image is 2 wide
 
 
 def random_affine(n: int, rot: float, scale: float, device) -> torch.Tensor:
-    """(n, 2, 3) affine-grid matrices: mirror half of the images, rotation uniform in +-rot degrees,
-    zoom log-uniform in exp(+-scale), shift uniform in +-MAX_SHIFT"""
     angle = (torch.rand(n, device=device) * 2 - 1) * np.pi * rot / 180
     zoom = torch.exp((torch.rand(n, device=device) * 2 - 1) * scale)
     flip = torch.where(torch.rand(n, device=device) < 0.5, -1.0, 1.0)
@@ -129,14 +105,11 @@ def random_affine(n: int, rot: float, scale: float, device) -> torch.Tensor:
 
 
 def augment(x: torch.Tensor, rot: float, scale: float) -> torch.Tensor:
-    """training augmentation of normalised images (n, 1, 32, 32) by random_affine; uncovered
-    pixels get PAD"""
     grid = F.affine_grid(random_affine(len(x), rot, scale, x.device), x.shape, align_corners=False)
     return F.grid_sample(x - PAD, grid, padding_mode="zeros", align_corners=False) + PAD
 
 
 def _turn(x, degrees, zoom):
-    """the same rotation and zoom for every image"""
     n, dev = len(x), x.device
     center = torch.full((n, 2), (x.shape[-1] - 1) / 2, device=dev)
     M = get_rotation_matrix2d(
@@ -146,14 +119,11 @@ def _turn(x, degrees, zoom):
 
 
 def _contrast(x, gain):
-    """stretch around each image's median"""
     median = x.flatten(1).median(1).values.view(-1, 1, 1, 1)
     return (x - median) * gain + median
 
 
 def tta_views(x: torch.Tensor) -> list[torch.Tensor]:
-    """the 16 test-time augmentation views: both mirror states x {identity, +-10 deg, zoom 0.9,
-    blur sigma 0.6, contrast x0.8, +-15 deg with zoom 0.9}"""
     views = []
     for v in (x, x.flip(3)):
         blur = gaussian_blur2d(v, (5, 5), (0.6, 0.6), border_type="replicate")
@@ -164,8 +134,6 @@ def tta_views(x: torch.Tensor) -> list[torch.Tensor]:
 
 @torch.no_grad()
 def predict_probs(model: nn.Module, imgs: torch.Tensor, index: np.ndarray, batch: int = 4096) -> torch.Tensor:
-    """mean class probabilities over the 16 test-time augmentation views for imgs[index] (uint8, on
-    the model's device)"""
     model.eval()
     dev = next(model.parameters()).device
     out = []

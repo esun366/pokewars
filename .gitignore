@@ -13,24 +13,10 @@ data
 .env.*
 .pytest_cache/
 .ruff_cache/
-# training runs and downloaded form pngs
 /runs/
 /forms/
-
-# shipped inputs (README.md, "Artifacts")
 !artifacts/*.npy
 !artifacts/*.npz
-
-# downloaded pokeapi csvs and sprites
 /ext
-
-# generated images (debug grids, mapping checks)
 /*.png
-
-# hillclimb runtime: run records, fetched climbers, logs
-hc/runs/
-hc/climbers/
-hc/hillclimb.yaml
-
-# personal agent folder
 .eric/

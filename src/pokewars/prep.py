@@ -1,14 +1,3 @@
-"""Cache the images and make the local test split.
-
-`cache` decodes each unique PNG once into one uint8 array (cache.npz), so training and prediction
-never touch the image files again. Rows refer to images by index into that array.
-
-`split` makes a local test set that mimics Kaggle (split.npz): 8,000 labeled rows whose images the
-classifiers never train on and whose pairs the matchup model never trains on. Every local score
-is on it; local scores ran 1.5 to 3 points above Kaggle, as choices tuned on these rows fit
-their noise.
-"""
-
 import logging
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
@@ -30,7 +19,7 @@ def build_cache(out: Path = Path("cache.npz")) -> None:
     """Decode every train and test image once into cache.npz."""
     train, test = pd.read_csv(DATA_DIR / "train.csv"), pd.read_csv(DATA_DIR / "test.csv")
     columns = [train.noisy_image1, train.noisy_image2, test.noisy_image1, test.noisy_image2]
-    codes, paths = pd.factorize(pd.concat(columns))  # image index per row slot, in first-seen order
+    codes, paths = pd.factorize(pd.concat(columns))
     tr1, tr2, te1, te2 = np.split(codes, np.cumsum([len(c) for c in columns])[:-1])
     with ThreadPoolExecutor() as pool:
         imgs = np.stack(list(pool.map(read_gray, [DATA_DIR / p for p in paths])))
@@ -41,7 +30,7 @@ def build_cache(out: Path = Path("cache.npz")) -> None:
 
 
 def make_split(cache: Path = Path("cache.npz"), out: Path = SPLIT) -> None:
-    """Hold out 8,000 labeled rows and all their images as the local test set."""
+    """Hold out 8,000 labeled rows and their images as the local test set."""
     c = load_cache(cache)
     lab = np.where(c["id1"] >= 0)[0]
     test_rows = np.sort(np.random.RandomState(42).choice(lab, 8000, replace=False))

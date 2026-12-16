@@ -1,11 +1,3 @@
-"""The final stages from one config (configs/final.toml), using the precomputed inputs it names:
-cache the images, train every run of the ensemble, print the local score and write the submission.
-
-The id mapping, source masks, score tables and pseudo labels are precomputed inputs (artifacts/);
-`pokewars setup ...`, `pokewars matchup`, `pokewars pseudo-pairs` and `pokewars labels` rebuild
-them.
-"""
-
 import tomllib
 from pathlib import Path
 from typing import Annotated
@@ -20,8 +12,7 @@ from pokewars.train import train_command
 def run_command(
     config: Annotated[Path, typer.Argument()] = Path("configs/final.toml"), cache: Path = Path("cache.npz")
 ) -> None:
-    """Run the final stages from the precomputed inputs named by the config: cache the images,
-    train every run of the ensemble, print the local score and write the submission."""
+    """Train every run, score the split runs and write the submission."""
     with open(config, "rb") as f:
         cfg = tomllib.load(f)
     if not cache.exists():

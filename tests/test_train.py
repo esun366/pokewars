@@ -23,9 +23,9 @@ def test_weight_average_starts_from_the_untrained_net():
     for _ in range(3):
         ema.update(net)
     for avg, s in zip(ema.module.parameters(), start, strict=True):
-        torch.testing.assert_close(avg, s + 1 - 0.9**3)  # e_k = p + (e_0 - p) * decay^k
+        torch.testing.assert_close(avg, s + 1 - 0.9**3)
     torch.testing.assert_close(ema.module[1].running_mean, torch.full((2,), 1 - 0.9**3))
-    assert ema.module[1].num_batches_tracked == 5  # integer buffers are copied
+    assert ema.module[1].num_batches_tracked == 5
 
 
 def test_adamw_decays_only_conv_and_linear_weights():
@@ -35,7 +35,7 @@ def test_adamw_decays_only_conv_and_linear_weights():
     assert all(p.ndim > 1 and p.shape[0] != 1 for p in decayed["params"])
     layer_scales = [m.g for m in net.modules() if hasattr(m, "g")]
     assert layer_scales and all(any(g is p for p in undecayed["params"]) for g in layer_scales)
-    assert all(p.ndim == 1 for p in undecayed["params"] if p.shape[0] != 1)  # biases and norms
+    assert all(p.ndim == 1 for p in undecayed["params"] if p.shape[0] != 1)
 
 
 def test_sgd_decays_every_parameter():

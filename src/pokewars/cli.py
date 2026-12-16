@@ -1,7 +1,3 @@
-"""The `pokewars` command: `run` builds the submission from configs/final.toml; the other commands
-run single steps. `setup` rebuilds only the local test split, the id mapping, the trust set and the
-source masks in artifacts/; score tables, pseudo pairs and pseudo labels have their own commands."""
-
 import logging
 
 import typer
@@ -11,7 +7,7 @@ from pokewars import mapping, masks, matchup, pipeline, predict, prep, train
 app = typer.Typer(no_args_is_help=True, add_completion=False, pretty_exceptions_enable=False)
 setup = typer.Typer(
     no_args_is_help=True,
-    help="One-time setup: rebuild the local test split, id mapping, trust set and source masks (artifacts/).",
+    help="One-time setup steps that rebuild files in artifacts/.",
 )
 app.add_typer(setup, name="setup")
 

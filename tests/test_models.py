@@ -2,7 +2,7 @@ import numpy as np
 import pytest
 import torch
 
-from pokewars.net import MAX_SHIFT, augment, make_net, normalize, predict_probs, random_affine, tta_views
+from pokewars.net import MAX_SHIFT, PAD, augment, make_net, normalize, predict_probs, random_affine, tta_views
 from pokewars.render import render_levels
 
 
@@ -37,7 +37,7 @@ def test_make_net_rejects_unknown_arch():
         make_net(10, "vit")
 
 
-def test_tta_views_are_near16():
+def test_there_are_16_tta_views():
     x = normalize(torch.randint(0, 256, (3, 1, 32, 32)))
     views = tta_views(x)
     assert len(views) == 16 and all(v.shape == x.shape for v in views)
@@ -45,7 +45,7 @@ def test_tta_views_are_near16():
 
 
 def test_augment_keeps_shape_and_pads_with_background():
-    x = torch.full((5, 1, 32, 32), 1.5)  # PAD: a blank light image stays blank after warping
+    x = torch.full((5, 1, 32, 32), PAD)
     out = augment(x, rot=30.0, scale=0.08)
     assert out.shape == x.shape
     torch.testing.assert_close(out, x)
@@ -56,9 +56,9 @@ def test_random_affine_ranges():
     theta = random_affine(20000, rot=30.0, scale=0.08, device="cpu")
     shift = theta[:, :, 2].abs()
     assert shift.max() <= MAX_SHIFT and shift.max() > 0.95 * MAX_SHIFT
-    log_zoom = -0.5 * torch.log(torch.linalg.det(theta[:, :, :2]).abs())  # |det| = 1 / zoom^2
+    log_zoom = -0.5 * torch.log(torch.linalg.det(theta[:, :, :2]).abs())
     assert log_zoom.abs().max() <= 0.08 + 1e-6
-    # log-uniform zoom: a quarter of the draws fall in the top quarter of the log range
+    # 0.04 is where the top quarter of the log range starts
     assert abs((log_zoom > 0.04).float().mean().item() - 0.25) < 0.02
     angle = torch.rad2deg(torch.atan2(theta[:, 1, 0] * theta[:, 0, 0].sign(), theta[:, 1, 1]))
     assert angle.abs().max() <= 30.0 + 1e-3
